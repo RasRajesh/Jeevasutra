@@ -2,8 +2,6 @@ package com.example.abhayhealth.feature.assistant
 
 import android.content.Context
 import android.net.Uri
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.abhayhealth.core.common.DefaultDispatcherProvider
@@ -29,8 +27,11 @@ import com.example.abhayhealth.feature.vitals.VitalReadingEntity
 import com.example.abhayhealth.feature.vitals.VitalReadingRepository
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.content
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,11 +48,21 @@ import java.util.Locale
 import java.util.UUID
 
 private const val TAG = "AiAssistantViewModel"
-private const val GEMINI_MODEL_NAME = "gemini-2.5-flash"
+private const val GEMINI_MODEL_NAME = "gemini-3.8-flash"
 private const val AI_TIMEOUT_MS = 60_000L
+private const val WAVEFORM_SAMPLE_COUNT = 28
 
 enum class MessageSender {
     USER, ASSISTANT
+}
+
+enum class VoiceChatState {
+    IDLE,
+    LISTENING,
+    RECORDING_AUDIO,
+    THINKING,
+    SPEAKING,
+    ERROR
 }
 
 data class AiChatMessage(
@@ -115,7 +126,9 @@ class AiAssistantViewModel(
     private val medicationDao: MedicationDao? = null,
     private val patientProfileRepository: PatientProfileRepository? = null,
     private val vitalReadingRepository: VitalReadingRepository? = null,
-    private val dispatcherProvider: DispatcherProvider = DefaultDispatcherProvider()
+    private val dispatcherProvider: DispatcherProvider = DefaultDispatcherProvider(),
+    private val voiceControllerFactory: ((Context, VoiceControllerCallbacks) -> VoiceInputController)? = null,
+    private val ttsEngineFactory: ((Context, TextToSpeechCallbacks) -> TextToSpeechEngine)? = null
 ) : ViewModel() {
 
     private val _selectedLanguage = MutableStateFlow("English")
@@ -160,6 +173,49 @@ class AiAssistantViewModel(
     private val _aiError = MutableStateFlow<String?>(null)
     val aiError: StateFlow<String?> = _aiError.asStateFlow()
 
+    // === VOICE CHAT STATE ===
+    private val _isVoiceChatOpen = MutableStateFlow(false)
+    val isVoiceChatOpen: StateFlow<Boolean> = _isVoiceChatOpen.asStateFlow()
+
+    private val _voiceChatState = MutableStateFlow(VoiceChatState.IDLE)
+    val voiceChatState: StateFlow<VoiceChatState> = _voiceChatState.asStateFlow()
+
+    private val _voiceTranscript = MutableStateFlow("")
+    val voiceTranscript: StateFlow<String> = _voiceTranscript.asStateFlow()
+
+    private val _voiceReplyPreview = MutableStateFlow("")
+    val voiceReplyPreview: StateFlow<String> = _voiceReplyPreview.asStateFlow()
+
+    private val _voiceAmplitude = MutableStateFlow(0f)
+    val voiceAmplitude: StateFlow<Float> = _voiceAmplitude.asStateFlow()
+
+    private val _voiceAmplitudeHistory = MutableStateFlow(List(WAVEFORM_SAMPLE_COUNT) { 0f })
+    val voiceAmplitudeHistory: StateFlow<List<Float>> = _voiceAmplitudeHistory.asStateFlow()
+
+    private val _recordingElapsedSeconds = MutableStateFlow(0)
+    val recordingElapsedSeconds: StateFlow<Int> = _recordingElapsedSeconds.asStateFlow()
+
+    private val _autoListenEnabled = MutableStateFlow(true)
+    val autoListenEnabled: StateFlow<Boolean> = _autoListenEnabled.asStateFlow()
+
+    private val _autoSpeakVoiceReplies = MutableStateFlow(true)
+    val autoSpeakVoiceReplies: StateFlow<Boolean> = _autoSpeakVoiceReplies.asStateFlow()
+
+    private val _voiceErrorMessage = MutableStateFlow<String?>(null)
+    val voiceErrorMessage: StateFlow<String?> = _voiceErrorMessage.asStateFlow()
+
+    private val _isQuickDictating = MutableStateFlow(false)
+    val isQuickDictating: StateFlow<Boolean> = _isQuickDictating.asStateFlow()
+
+    private val _isQuickDictatingDirectAudio = MutableStateFlow(false)
+    val isQuickDictatingDirectAudio: StateFlow<Boolean> = _isQuickDictatingDirectAudio.asStateFlow()
+
+    private val _inputPrompt = MutableStateFlow("")
+    val inputPrompt: StateFlow<String> = _inputPrompt.asStateFlow()
+
+    private val _quickDictationStatusMessage = MutableStateFlow<String?>(null)
+    val quickDictationStatusMessage: StateFlow<String?> = _quickDictationStatusMessage.asStateFlow()
+
     private val generativeModel by lazy {
         Firebase.ai.generativeModel(GEMINI_MODEL_NAME)
     }
@@ -173,66 +229,112 @@ class AiAssistantViewModel(
     private var cachedVitals: List<VitalReadingEntity> = emptyList()
 
     private val appContext: Context = context.applicationContext
-    private var textToSpeech: TextToSpeech? = null
-    private var isTtsReady = false
-    private var pendingSpeakText: Pair<String, String>? = null
+    private var voiceController: VoiceInputController? = null
+    private var autoListenJob: Job? = null
+    private var recordingTimerJob: Job? = null
+    private var dictationPrefix: String = ""
+    private var currentPromptCameFromVoice: Boolean = false
+
+    private val ttsEngine: TextToSpeechEngine = run {
+        val callbacks = TextToSpeechCallbacks(
+            onAvailabilityChanged = { available ->
+                viewModelScope.launch(dispatcherProvider.main) {
+                    _ttsAvailable.value = available
+                }
+            },
+            onSpeechStarted = { groupId ->
+                viewModelScope.launch(dispatcherProvider.main) {
+                    _isSpeaking.value = true
+                    _currentlySpeakingId.value = groupId
+                }
+            },
+            onSpeechFinished = { groupId ->
+                viewModelScope.launch(dispatcherProvider.main) {
+                    val finishedVoiceSessionReply = groupId.startsWith("voice_")
+                    _isSpeaking.value = false
+                    _currentlySpeakingId.value = null
+                    if (_isVoiceChatOpen.value && _voiceChatState.value == VoiceChatState.SPEAKING) {
+                        if (finishedVoiceSessionReply && _autoListenEnabled.value) {
+                            scheduleAutoListen()
+                        } else {
+                            _voiceChatState.value = VoiceChatState.IDLE
+                        }
+                    }
+                }
+            },
+            onSpeechError = { _ ->
+                viewModelScope.launch(dispatcherProvider.main) {
+                    _isSpeaking.value = false
+                    _currentlySpeakingId.value = null
+                    if (_isVoiceChatOpen.value && _voiceChatState.value == VoiceChatState.SPEAKING) {
+                        _voiceChatState.value = VoiceChatState.IDLE
+                    }
+                }
+            }
+        )
+        ttsEngineFactory?.invoke(appContext, callbacks)
+            ?: AiTextToSpeechEngine(context = appContext, callbacks = callbacks)
+    }
 
     fun clearAiError() {
         _aiError.value = null
     }
 
-    init {
-        initTts(appContext)
-        observeLanguage()
-        observeDataSources()
+    fun toggleAutoSpeakVoiceReplies() {
+        val next = !_autoSpeakVoiceReplies.value
+        _autoSpeakVoiceReplies.value = next
+        if (!next) {
+            stopSpeaking()
+        }
     }
 
-    private fun initTts(contextToUse: Context) {
-        try {
-            textToSpeech = TextToSpeech(contextToUse) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    isTtsReady = true
-                    _ttsAvailable.value = true
-                    textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {
-                            viewModelScope.launch(dispatcherProvider.main) {
-                                _isSpeaking.value = true
-                            }
-                        }
-
-                        override fun onDone(utteranceId: String?) {
-                            viewModelScope.launch(dispatcherProvider.main) {
-                                _isSpeaking.value = false
-                                _currentlySpeakingId.value = null
-                            }
-                        }
-
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) {
-                            viewModelScope.launch(dispatcherProvider.main) {
-                                _isSpeaking.value = false
-                                _currentlySpeakingId.value = null
-                            }
-                        }
-
-                        override fun onError(utteranceId: String?, errorCode: Int) {
-                            viewModelScope.launch(dispatcherProvider.main) {
-                                _isSpeaking.value = false
-                                _currentlySpeakingId.value = null
-                            }
-                        }
-                    })
-                    pendingSpeakText?.let { (id, text) ->
-                        pendingSpeakText = null
-                        speakText(id, text, _selectedLanguage.value == "Telugu")
-                    }
-                } else {
-                    _ttsAvailable.value = false
-                }
-            }
-        } catch (_: Exception) {
-            _ttsAvailable.value = false
+    fun updateInputPrompt(text: String) {
+        if (_isQuickDictating.value) {
+            voiceController?.cancel()
+            _isQuickDictating.value = false
+            _isQuickDictatingDirectAudio.value = false
+            stopRecordingTimer()
+            resetAmplitudeWaveform()
+            dictationPrefix = ""
         }
+        if (text.isBlank()) {
+            currentPromptCameFromVoice = false
+        }
+        _quickDictationStatusMessage.value = null
+        _inputPrompt.value = text
+    }
+
+    fun clearQuickDictationStatus() {
+        _quickDictationStatusMessage.value = null
+    }
+
+    fun submitInputPrompt() {
+        val textToSend = _inputPrompt.value.trim()
+        val shouldSpeakReply = (currentPromptCameFromVoice || _isQuickDictating.value) && _autoSpeakVoiceReplies.value
+        if (_isQuickDictating.value) {
+            voiceController?.cancel()
+            _isQuickDictating.value = false
+            _isQuickDictatingDirectAudio.value = false
+            stopRecordingTimer()
+            resetAmplitudeWaveform()
+            dictationPrefix = ""
+        }
+        currentPromptCameFromVoice = false
+        _quickDictationStatusMessage.value = null
+        if (textToSend.isNotBlank()) {
+            _inputPrompt.value = ""
+            sendUserMessage(
+                promptText = textToSend,
+                fromVoiceChat = false,
+                speakResponseAloud = shouldSpeakReply
+            )
+        }
+    }
+
+    init {
+        ttsEngine.initialize()
+        observeLanguage()
+        observeDataSources()
     }
 
     private fun observeLanguage() {
@@ -729,45 +831,305 @@ class AiAssistantViewModel(
         stopSpeaking()
         _currentlySpeakingId.value = id
         _isSpeaking.value = true
-
-        if (!isTtsReady || textToSpeech == null) {
-            pendingSpeakText = Pair(id, text)
-            initTts(appContext)
-            return
-        }
-
-        try {
-            val targetLocale = if (isTelugu) Locale.forLanguageTag("te-IN") else Locale.US
-            val langResult = textToSpeech?.setLanguage(targetLocale)
-            if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                val fallbackResult = textToSpeech?.setLanguage(Locale.forLanguageTag("te"))
-                if (fallbackResult == TextToSpeech.LANG_MISSING_DATA || fallbackResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    textToSpeech?.language = Locale.US
-                }
-            }
-
-            val cleanText = text.replace("*", "").replace("#", "").trim()
-            if (cleanText.length > 3900) {
-                val chunks = cleanText.chunked(3500)
-                chunks.forEachIndexed { idx, chunk ->
-                    val queueMode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                    textToSpeech?.speak(chunk, queueMode, null, "${id}_$idx")
-                }
-            } else {
-                textToSpeech?.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, id)
-            }
-        } catch (e: Exception) {
-            _isSpeaking.value = false
-            _currentlySpeakingId.value = null
-        }
+        ttsEngine.speak(utteranceGroupId = id, text = text, isTelugu = isTelugu)
     }
 
     fun stopSpeaking() {
-        try {
-            textToSpeech?.stop()
-        } catch (_: Exception) {}
+        autoListenJob?.cancel()
+        ttsEngine.stop()
         _isSpeaking.value = false
         _currentlySpeakingId.value = null
+        if (_isVoiceChatOpen.value && _voiceChatState.value == VoiceChatState.SPEAKING) {
+            _voiceChatState.value = VoiceChatState.IDLE
+        }
+    }
+
+    // === INTERACTIVE VOICE CHAT CONTROLS ===
+
+    private fun getOrCreateVoiceController(): VoiceInputController {
+        return voiceController ?: run {
+            val callbacks = VoiceControllerCallbacks(
+                onListeningStarted = { isDirectAudio ->
+                    viewModelScope.launch(dispatcherProvider.main) {
+                        _voiceErrorMessage.value = null
+                        _quickDictationStatusMessage.value = null
+                        resetAmplitudeWaveform()
+                        startRecordingTimer()
+                        if (_isVoiceChatOpen.value) {
+                            _voiceChatState.value = if (isDirectAudio) {
+                                VoiceChatState.RECORDING_AUDIO
+                            } else {
+                                VoiceChatState.LISTENING
+                            }
+                        } else {
+                            _isQuickDictating.value = true
+                            _isQuickDictatingDirectAudio.value = isDirectAudio
+                        }
+                    }
+                },
+                onPartialTranscript = { partial ->
+                    viewModelScope.launch(dispatcherProvider.main) {
+                        _voiceTranscript.value = partial
+                        if (!_isVoiceChatOpen.value && _isQuickDictating.value) {
+                            currentPromptCameFromVoice = true
+                            _inputPrompt.value = mergeDictatedText(dictationPrefix, partial)
+                        }
+                    }
+                },
+                onAmplitudeChanged = { amp ->
+                    recordAmplitudeSample(amp)
+                },
+                onFinalTranscript = { finalSpoken ->
+                    viewModelScope.launch(dispatcherProvider.main) {
+                        stopRecordingTimer()
+                        resetAmplitudeWaveform()
+                        _isQuickDictating.value = false
+                        _isQuickDictatingDirectAudio.value = false
+                        _voiceTranscript.value = finalSpoken
+                        if (_isVoiceChatOpen.value) {
+                            sendUserMessage(
+                                promptText = finalSpoken,
+                                fromVoiceChat = true,
+                                speakResponseAloud = true
+                            )
+                        } else {
+                            currentPromptCameFromVoice = true
+                            _inputPrompt.value = mergeDictatedText(dictationPrefix, finalSpoken)
+                            dictationPrefix = ""
+                            _quickDictationStatusMessage.value = null
+                        }
+                    }
+                },
+                onRecordedAudioReady = { audioBytes ->
+                    viewModelScope.launch(dispatcherProvider.main) {
+                        stopRecordingTimer()
+                        resetAmplitudeWaveform()
+                        _isQuickDictating.value = false
+                        _isQuickDictatingDirectAudio.value = false
+                        dictationPrefix = ""
+                        currentPromptCameFromVoice = false
+                        val inVoiceChat = _isVoiceChatOpen.value
+                        sendVoiceAudioToGemini(
+                            audioBytes = audioBytes,
+                            fromVoiceChat = inVoiceChat,
+                            speakResponseAloud = inVoiceChat || _autoSpeakVoiceReplies.value
+                        )
+                    }
+                },
+                onError = { message, recoverableSilence ->
+                    viewModelScope.launch(dispatcherProvider.main) {
+                        stopRecordingTimer()
+                        resetAmplitudeWaveform()
+                        val wasQuickDictating = _isQuickDictating.value
+                        _isQuickDictating.value = false
+                        _isQuickDictatingDirectAudio.value = false
+                        _voiceErrorMessage.value = message
+                        if (_isVoiceChatOpen.value) {
+                            _voiceChatState.value = if (recoverableSilence) {
+                                VoiceChatState.IDLE
+                            } else {
+                                VoiceChatState.ERROR
+                            }
+                        } else {
+                            if (wasQuickDictating && _voiceTranscript.value.isBlank()) {
+                                _inputPrompt.value = dictationPrefix
+                            }
+                            dictationPrefix = ""
+                            _quickDictationStatusMessage.value = message
+                            if (!recoverableSilence) {
+                                _aiError.value = message
+                            }
+                        }
+                    }
+                }
+            )
+            (voiceControllerFactory?.invoke(appContext, callbacks)
+                ?: AiVoiceController(context = appContext, callbacks = callbacks))
+                .also { voiceController = it }
+        }
+    }
+
+    private fun recordAmplitudeSample(rawAmplitude: Float) {
+        val clamped = rawAmplitude.coerceIn(0f, 1f)
+        _voiceAmplitude.value = clamped
+        val current = _voiceAmplitudeHistory.value
+        val updated = if (current.size >= WAVEFORM_SAMPLE_COUNT) {
+            current.drop(1) + clamped
+        } else {
+            current + clamped
+        }
+        _voiceAmplitudeHistory.value = updated
+    }
+
+    private fun resetAmplitudeWaveform() {
+        _voiceAmplitude.value = 0f
+        _voiceAmplitudeHistory.value = List(WAVEFORM_SAMPLE_COUNT) { 0f }
+    }
+
+    private fun startRecordingTimer() {
+        recordingTimerJob?.cancel()
+        _recordingElapsedSeconds.value = 0
+        recordingTimerJob = viewModelScope.launch(dispatcherProvider.main) {
+            while (true) {
+                delay(1000L)
+                val activelyCapturing = _isQuickDictating.value ||
+                    (_isVoiceChatOpen.value && (_voiceChatState.value == VoiceChatState.LISTENING || _voiceChatState.value == VoiceChatState.RECORDING_AUDIO))
+                if (!activelyCapturing) break
+                _recordingElapsedSeconds.value += 1
+            }
+        }
+    }
+
+    private fun stopRecordingTimer() {
+        recordingTimerJob?.cancel()
+        recordingTimerJob = null
+        _recordingElapsedSeconds.value = 0
+    }
+
+    private fun mergeDictatedText(prefix: String, spoken: String): String {
+        val cleanPrefix = prefix.trim()
+        val cleanSpoken = spoken.trim()
+        return when {
+            cleanPrefix.isEmpty() -> cleanSpoken
+            cleanSpoken.isEmpty() -> cleanPrefix
+            else -> "$cleanPrefix $cleanSpoken"
+        }
+    }
+
+    fun openVoiceChat() {
+        stopSpeaking()
+        autoListenJob?.cancel()
+        if (_isQuickDictating.value) {
+            voiceController?.cancel()
+        }
+        stopRecordingTimer()
+        resetAmplitudeWaveform()
+        _isQuickDictating.value = false
+        _isQuickDictatingDirectAudio.value = false
+        dictationPrefix = ""
+        _quickDictationStatusMessage.value = null
+        _voiceErrorMessage.value = null
+        _voiceTranscript.value = ""
+        _voiceReplyPreview.value = ""
+        _isVoiceChatOpen.value = true
+        startVoiceListening()
+    }
+
+    fun closeVoiceChat() {
+        autoListenJob?.cancel()
+        stopRecordingTimer()
+        voiceController?.cancel()
+        stopSpeaking()
+        _isQuickDictating.value = false
+        _isQuickDictatingDirectAudio.value = false
+        dictationPrefix = ""
+        _isVoiceChatOpen.value = false
+        _voiceChatState.value = VoiceChatState.IDLE
+        resetAmplitudeWaveform()
+        _voiceErrorMessage.value = null
+    }
+
+    fun toggleVoiceMic() {
+        autoListenJob?.cancel()
+        when (_voiceChatState.value) {
+            VoiceChatState.SPEAKING -> {
+                // Barge-in: interrupt AI speech and start listening right away
+                stopSpeaking()
+                startVoiceListening()
+            }
+            VoiceChatState.LISTENING, VoiceChatState.RECORDING_AUDIO -> {
+                voiceController?.stopAndFinalize()
+            }
+            VoiceChatState.THINKING -> {
+                // Wait for ongoing response to complete
+            }
+            VoiceChatState.IDLE, VoiceChatState.ERROR -> {
+                startVoiceListening()
+            }
+        }
+    }
+
+    fun toggleQuickMicDictation() {
+        if (_isQuickDictating.value) {
+            voiceController?.stopAndFinalize()
+        } else {
+            stopSpeaking()
+            _voiceErrorMessage.value = null
+            _quickDictationStatusMessage.value = null
+            _voiceTranscript.value = ""
+            dictationPrefix = _inputPrompt.value.trim()
+            _isQuickDictating.value = true
+            _isQuickDictatingDirectAudio.value = false
+            resetAmplitudeWaveform()
+            startRecordingTimer()
+            getOrCreateVoiceController().startCapture(isTelugu = _selectedLanguage.value == "Telugu")
+        }
+    }
+
+    fun cancelQuickMicDictation() {
+        if (!_isQuickDictating.value) return
+        voiceController?.cancel()
+        stopRecordingTimer()
+        _isQuickDictating.value = false
+        _isQuickDictatingDirectAudio.value = false
+        resetAmplitudeWaveform()
+        _voiceTranscript.value = ""
+        _inputPrompt.value = dictationPrefix
+        if (dictationPrefix.isBlank()) {
+            currentPromptCameFromVoice = false
+        }
+        dictationPrefix = ""
+        _quickDictationStatusMessage.value = null
+    }
+
+    fun toggleAutoListen() {
+        _autoListenEnabled.value = !_autoListenEnabled.value
+        if (!_autoListenEnabled.value) {
+            autoListenJob?.cancel()
+        }
+    }
+
+    fun switchVoiceLanguage(language: String) {
+        if (_selectedLanguage.value == language) return
+        autoListenJob?.cancel()
+        voiceController?.cancel()
+        stopSpeaking()
+        _selectedLanguage.value = language
+        viewModelScope.launch {
+            userPreferencesRepository.setAppLanguage(language)
+        }
+        refreshExecutiveSummary()
+        if (_isVoiceChatOpen.value && !_isProcessing.value) {
+            startVoiceListening()
+        }
+    }
+
+    fun sendVoiceStarterPrompt(promptText: String) {
+        autoListenJob?.cancel()
+        voiceController?.cancel()
+        stopSpeaking()
+        _voiceErrorMessage.value = null
+        _voiceTranscript.value = promptText
+        sendUserMessage(promptText = promptText, fromVoiceChat = true)
+    }
+
+    private fun startVoiceListening() {
+        if (_isProcessing.value) return
+        autoListenJob?.cancel()
+        stopSpeaking()
+        _voiceErrorMessage.value = null
+        _voiceTranscript.value = ""
+        getOrCreateVoiceController().startCapture(isTelugu = _selectedLanguage.value == "Telugu")
+    }
+
+    private fun scheduleAutoListen() {
+        autoListenJob?.cancel()
+        autoListenJob = viewModelScope.launch(dispatcherProvider.main) {
+            delay(450L)
+            if (_isVoiceChatOpen.value && _autoListenEnabled.value && !_isProcessing.value) {
+                startVoiceListening()
+            }
+        }
     }
 
     // === CHAT SESSION PERSISTENCE ===
@@ -856,7 +1218,11 @@ class AiAssistantViewModel(
         initConversation(_selectedLanguage.value)
     }
 
-    fun sendUserMessage(promptText: String) {
+    fun sendUserMessage(
+        promptText: String,
+        fromVoiceChat: Boolean = false,
+        speakResponseAloud: Boolean = fromVoiceChat
+    ) {
         val clean = promptText.trim()
         if (clean.isBlank() || _isProcessing.value) return
 
@@ -897,13 +1263,24 @@ class AiAssistantViewModel(
 
         val historySnapshot = _chatMessages.value.takeLast(6)
         _aiError.value = null
+        _voiceErrorMessage.value = null
         _chatMessages.value = _chatMessages.value + userMsg + streamingPlaceholder
         _isProcessing.value = true
+        if (fromVoiceChat) {
+            _voiceChatState.value = VoiceChatState.THINKING
+            _voiceReplyPreview.value = ""
+        }
         saveChatSession()
 
         viewModelScope.launch(dispatcherProvider.main) {
             val clinicalPrompt = withContext(dispatcherProvider.default) {
-                buildGeminiClinicalPrompt(clean, isTe, currentScope, historySnapshot)
+                buildGeminiClinicalPrompt(
+                    userQuery = clean,
+                    isTelugu = isTe,
+                    scope = currentScope,
+                    recentHistory = historySnapshot,
+                    forVoice = fromVoiceChat || speakResponseAloud
+                )
             }
             val accumulatedText = StringBuilder()
             try {
@@ -913,6 +1290,9 @@ class AiAssistantViewModel(
                         if (chunkText.isNotEmpty()) {
                             accumulatedText.append(chunkText)
                             val updatedText = accumulatedText.toString()
+                            if (fromVoiceChat) {
+                                _voiceReplyPreview.value = updatedText
+                            }
                             _chatMessages.value = _chatMessages.value.map { msg ->
                                 if (msg.id == streamingId) msg.copy(text = updatedText) else msg
                             }
@@ -923,10 +1303,15 @@ class AiAssistantViewModel(
                 val finalReply = accumulatedText.toString().trim()
                 if (finalReply.isEmpty()) {
                     _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
-                    _aiError.value = if (isTe) {
+                    val emptyMsg = if (isTe) {
                         "AI మోడల్ నుండి సమాధానం రాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి."
                     } else {
                         "Gemini returned an empty response. Please try asking again."
+                    }
+                    _aiError.value = emptyMsg
+                    if (fromVoiceChat) {
+                        _voiceErrorMessage.value = emptyMsg
+                        _voiceChatState.value = VoiceChatState.ERROR
                     }
                 } else {
                     _chatMessages.value = _chatMessages.value.map { msg ->
@@ -935,6 +1320,13 @@ class AiAssistantViewModel(
                         } else msg
                     }
                     saveChatSession()
+                    handleVoiceReplyReady(
+                        messageId = streamingId,
+                        finalReply = finalReply,
+                        isTelugu = isTe,
+                        fromVoiceChat = fromVoiceChat,
+                        speakResponseAloud = speakResponseAloud
+                    )
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Gemini streaming timed out", e)
@@ -946,22 +1338,199 @@ class AiAssistantViewModel(
                     }
                     saveChatSession()
                 }
-                _aiError.value = if (isTe) {
+                val timeoutMsg = if (isTe) {
                     "AI ప్రతిస్పందన 60 సెకన్ల తర్వాత నిలిచిపోయింది. నెట్‌వర్క్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
                 } else {
                     "AI response timed out after 60 seconds. Check your connection and try again."
                 }
+                _aiError.value = timeoutMsg
+                if (fromVoiceChat) {
+                    _voiceErrorMessage.value = timeoutMsg
+                    _voiceChatState.value = VoiceChatState.ERROR
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Firebase AI stream encountered issue, generating local clinical brief", e)
-                val fallbackReply = synthesizeLocalClinicalResponse(clean, isTe, currentScope)
-                _chatMessages.value = _chatMessages.value.map { msg ->
-                    if (msg.id == streamingId) {
-                        msg.copy(text = fallbackReply, quickSuggestions = suggestions)
-                    } else msg
+                Log.e(TAG, "Firebase AI stream failed", e)
+                val errMsg = e.localizedMessage ?: if (isTe) {
+                    "AI సేవను చేరుకోలేకపోయాము. దయచేసి మళ్లీ ప్రయత్నించండి."
+                } else {
+                    "Unable to reach AI assistant. Please check your connection and try again."
                 }
-                saveChatSession()
+                _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
+                _aiError.value = errMsg
+                if (fromVoiceChat) {
+                    _voiceErrorMessage.value = errMsg
+                    _voiceChatState.value = VoiceChatState.ERROR
+                }
+            } finally {
+                _isProcessing.value = false
+            }
+        }
+    }
+
+    /**
+     * Triggers Text-to-Speech playback once an AI response finishes streaming after voice input,
+     * covering both the full-screen Voice Chat overlay and inline voice dictation in the chat bar.
+     */
+    internal fun handleVoiceReplyReady(
+        messageId: String,
+        finalReply: String,
+        isTelugu: Boolean,
+        fromVoiceChat: Boolean,
+        speakResponseAloud: Boolean
+    ) {
+        if (finalReply.isBlank()) return
+        if (fromVoiceChat && _isVoiceChatOpen.value) {
+            _voiceReplyPreview.value = finalReply
+            _voiceChatState.value = VoiceChatState.SPEAKING
+            speakText("voice_$messageId", finalReply, isTelugu)
+        } else if (speakResponseAloud && _autoSpeakVoiceReplies.value) {
+            speakText(messageId, finalReply, isTelugu)
+        }
+    }
+
+    /**
+     * Multimodal audio-to-Gemini flow used automatically when direct microphone recording is active
+     * (e.g., when on-device SpeechRecognizer is unavailable). Sends recorded AAC audio directly to
+     * Gemini 3.8 Flash along with the patient's clinical context.
+     */
+    private fun sendVoiceAudioToGemini(
+        audioBytes: ByteArray,
+        fromVoiceChat: Boolean,
+        speakResponseAloud: Boolean
+    ) {
+        if (audioBytes.isEmpty() || _isProcessing.value) return
+
+        val isTe = _selectedLanguage.value == "Telugu"
+        val currentScope = _selectedReport.value
+        val voiceLabel = if (isTe) "🎤 వాయిస్ సందేశం" else "🎤 Voice message"
+
+        val userMsg = AiChatMessage(
+            sender = MessageSender.USER,
+            text = voiceLabel,
+            language = _selectedLanguage.value,
+            reportId = currentScope.id
+        )
+        val streamingId = UUID.randomUUID().toString()
+        val streamingPlaceholder = AiChatMessage(
+            id = streamingId,
+            sender = MessageSender.ASSISTANT,
+            text = "",
+            language = _selectedLanguage.value,
+            quickSuggestions = emptyList(),
+            reportId = currentScope.id
+        )
+
+        val suggestions = if (currentScope.id == null) {
+            if (isTe) listOf("మందుల మార్గదర్శకాలు", "రక్తపోటు నియంత్రణ", "ఆహార సలహాలు")
+            else listOf("Check drug safety", "How to lower BP", "Healthy dietary plan")
+        } else {
+            if (isTe) listOf("డాక్టర్‌ను ఏమి అడగాలి?", "అసాధారణ ఫలితాలు", "ఆహార జాగ్రత్తలు")
+            else listOf("Questions for doctor", "Out of range markers", "Dietary precautions")
+        }
+
+        val historySnapshot = _chatMessages.value.takeLast(6)
+        _aiError.value = null
+        _voiceErrorMessage.value = null
+        _voiceTranscript.value = voiceLabel
+        _voiceReplyPreview.value = ""
+        _chatMessages.value = _chatMessages.value + userMsg + streamingPlaceholder
+        _isProcessing.value = true
+        if (fromVoiceChat) {
+            _voiceChatState.value = VoiceChatState.THINKING
+        }
+        saveChatSession()
+
+        viewModelScope.launch(dispatcherProvider.main) {
+            val instructionText = withContext(dispatcherProvider.default) {
+                buildGeminiClinicalPrompt(
+                    userQuery = "Listen carefully to the attached voice recording from the user and respond directly to what they asked (whether about their medical reports, medications, vitals, or any other topic).",
+                    isTelugu = isTe,
+                    scope = currentScope,
+                    recentHistory = historySnapshot,
+                    forVoice = fromVoiceChat || speakResponseAloud
+                )
+            }
+
+            val accumulatedText = StringBuilder()
+            try {
+                val multimodalInput = content {
+                    inlineData(bytes = audioBytes, mimeType = "audio/mp4")
+                    text(instructionText)
+                }
+                withTimeout(AI_TIMEOUT_MS) {
+                    generativeModel.generateContentStream(multimodalInput).collect { chunk ->
+                        val chunkText = chunk.text.orEmpty()
+                        if (chunkText.isNotEmpty()) {
+                            accumulatedText.append(chunkText)
+                            val updatedText = accumulatedText.toString()
+                            if (fromVoiceChat) {
+                                _voiceReplyPreview.value = updatedText
+                            }
+                            _chatMessages.value = _chatMessages.value.map { msg ->
+                                if (msg.id == streamingId) msg.copy(text = updatedText) else msg
+                            }
+                        }
+                    }
+                }
+
+                val finalReply = accumulatedText.toString().trim()
+                if (finalReply.isEmpty()) {
+                    _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
+                    val emptyMsg = if (isTe) {
+                        "మీ వాయిస్ సందేశానికి సమాధానం రాలేదు. దయచేసి మళ్లీ మాట్లాడండి."
+                    } else {
+                        "Gemini returned an empty response for your voice clip. Please try again."
+                    }
+                    _aiError.value = emptyMsg
+                    if (fromVoiceChat) {
+                        _voiceErrorMessage.value = emptyMsg
+                        _voiceChatState.value = VoiceChatState.ERROR
+                    }
+                } else {
+                    _chatMessages.value = _chatMessages.value.map { msg ->
+                        if (msg.id == streamingId) {
+                            msg.copy(text = finalReply, quickSuggestions = suggestions)
+                        } else msg
+                    }
+                    saveChatSession()
+                    handleVoiceReplyReady(
+                        messageId = streamingId,
+                        finalReply = finalReply,
+                        isTelugu = isTe,
+                        fromVoiceChat = fromVoiceChat,
+                        speakResponseAloud = speakResponseAloud
+                    )
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Gemini multimodal audio timed out", e)
+                _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
+                val timeoutMsg = if (isTe) {
+                    "వాయిస్ విశ్లేషణ సమయం ముగిసింది. మళ్లీ ప్రయత్నించండి."
+                } else {
+                    "Voice analysis timed out after 60 seconds. Please try again."
+                }
+                _aiError.value = timeoutMsg
+                if (fromVoiceChat) {
+                    _voiceErrorMessage.value = timeoutMsg
+                    _voiceChatState.value = VoiceChatState.ERROR
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Gemini multimodal audio failed", e)
+                _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
+                val errMsg = e.localizedMessage ?: if (isTe) {
+                    "వాయిస్ సందేశాన్ని ప్రాసెస్ చేయలేకపోయాము."
+                } else {
+                    "Failed to process voice message. Please try again."
+                }
+                _aiError.value = errMsg
+                if (fromVoiceChat) {
+                    _voiceErrorMessage.value = errMsg
+                    _voiceChatState.value = VoiceChatState.ERROR
+                }
             } finally {
                 _isProcessing.value = false
             }
@@ -1025,15 +1594,21 @@ class AiAssistantViewModel(
         userQuery: String,
         isTelugu: Boolean,
         scope: ReportOption,
-        recentHistory: List<AiChatMessage>
+        recentHistory: List<AiChatMessage>,
+        forVoice: Boolean = false
     ): String {
         val sb = StringBuilder()
-        sb.appendLine("You are JeevaSutra's clinical health assistant helping a patient understand their personal medical records, medications, and vital telemetry.")
+        sb.appendLine("You are JeevaSutra's intelligent health & general voice/chat assistant. You help the user understand their personal medical reports, medications, and vital telemetry, and you can also discuss general health, wellness, nutrition, lifestyle, or any everyday topic they bring up.")
         sb.appendLine("Guidelines:")
         sb.appendLine("- Reply strictly in ${if (isTelugu) "Telugu (తెలుగు)" else "English"}.")
-        sb.appendLine("- Ground every numerical claim strictly in the patient data below; clearly state if a specific measurement is not recorded.")
-        sb.appendLine("- Keep explanations warm, structured, easy for a patient to understand, and under 250 words unless asked for detail.")
-        sb.appendLine("- Remind the user to consult their physician for diagnosis or prescription changes.")
+        sb.appendLine("- When the user asks about their personal medical reports, lab markers, medications, or vitals, ground every numerical claim strictly in the patient data below; clearly state if a specific measurement is not recorded.")
+        sb.appendLine("- When the user asks about general topics or anything outside their reports, answer helpfully and accurately.")
+        if (forVoice) {
+            sb.appendLine("- VOICE MODE: Respond in warm, natural, spoken conversational sentences without markdown formatting, asterisks, bullet symbols, or hashtags. Keep answers concise (about 3-5 sentences) so they are pleasant to listen to, unless the user asks for a detailed walkthrough.")
+        } else {
+            sb.appendLine("- Keep explanations warm, structured, easy for a patient to understand, and under 250 words unless asked for detail.")
+        }
+        sb.appendLine("- For medical or treatment questions, gently remind the user to consult their physician before changing medications or care plans.")
         sb.appendLine()
 
         sb.appendLine("=== PATIENT PROFILE ===")
@@ -1126,9 +1701,14 @@ class AiAssistantViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        autoListenJob?.cancel()
+        recordingTimerJob?.cancel()
         try {
-            textToSpeech?.stop()
-            textToSpeech?.shutdown()
+            voiceController?.release()
+            voiceController = null
+        } catch (_: Exception) {}
+        try {
+            ttsEngine.shutdown()
         } catch (_: Exception) {}
     }
 }

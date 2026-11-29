@@ -1,19 +1,27 @@
 package com.example.abhayhealth.feature.assistant
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,6 +50,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowDropUp
@@ -50,10 +59,12 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
@@ -79,6 +90,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -124,9 +136,57 @@ fun AiAssistantScreen(
     val exportStats by viewModel.exportStats.collectAsState()
     val exportSavedMessage by viewModel.exportSavedMessage.collectAsState()
     val aiError by viewModel.aiError.collectAsState()
+    val isVoiceChatOpen by viewModel.isVoiceChatOpen.collectAsState()
+    val voiceChatState by viewModel.voiceChatState.collectAsState()
+    val voiceTranscript by viewModel.voiceTranscript.collectAsState()
+    val voiceReplyPreview by viewModel.voiceReplyPreview.collectAsState()
+    val voiceAmplitude by viewModel.voiceAmplitude.collectAsState()
+    val voiceAmplitudeHistory by viewModel.voiceAmplitudeHistory.collectAsState()
+    val recordingElapsedSeconds by viewModel.recordingElapsedSeconds.collectAsState()
+    val autoListenEnabled by viewModel.autoListenEnabled.collectAsState()
+    val autoSpeakVoiceReplies by viewModel.autoSpeakVoiceReplies.collectAsState()
+    val voiceErrorMessage by viewModel.voiceErrorMessage.collectAsState()
+    val isQuickDictating by viewModel.isQuickDictating.collectAsState()
+    val isQuickDictatingDirectAudio by viewModel.isQuickDictatingDirectAudio.collectAsState()
+    val inputPrompt by viewModel.inputPrompt.collectAsState()
+    val quickDictationStatusMessage by viewModel.quickDictationStatusMessage.collectAsState()
 
     val context = LocalContext.current
     val savedToastText = stringResource(id = R.string.ai_export_saved_toast)
+    val micPermissionDeniedText = stringResource(id = R.string.ai_voice_permission_required)
+    var pendingVoiceAction by remember { mutableStateOf<String?>(null) }
+
+    val recordAudioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingVoiceAction
+        pendingVoiceAction = null
+        if (granted) {
+            when (action) {
+                "voice_chat" -> viewModel.openVoiceChat()
+                "quick_mic" -> viewModel.toggleQuickMicDictation()
+            }
+        } else {
+            Toast.makeText(context, micPermissionDeniedText, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun requestMicAndRun(action: String) {
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasPermission) {
+            when (action) {
+                "voice_chat" -> viewModel.openVoiceChat()
+                "quick_mic" -> viewModel.toggleQuickMicDictation()
+            }
+        } else {
+            pendingVoiceAction = action
+            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     val savePdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
@@ -144,8 +204,14 @@ fun AiAssistantScreen(
     val isTelugu = selectedLanguage == "Telugu"
     val listState = rememberLazyListState()
 
-    var inputPrompt by remember { mutableStateOf("") }
     var expandedPreviewImagePath by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.cancelQuickMicDictation()
+            viewModel.stopSpeaking()
+        }
+    }
 
     // Scroll to bottom on new message
     LaunchedEffect(chatMessages.size, isProcessing) {
@@ -174,6 +240,31 @@ fun AiAssistantScreen(
         )
     }
 
+    if (isVoiceChatOpen) {
+        AiVoiceChatDialog(
+            voiceState = voiceChatState,
+            transcript = voiceTranscript,
+            replyPreview = voiceReplyPreview,
+            amplitude = voiceAmplitude,
+            amplitudeHistory = voiceAmplitudeHistory,
+            autoListenEnabled = autoListenEnabled,
+            errorMessage = voiceErrorMessage,
+            selectedLanguage = selectedLanguage,
+            selectedReport = selectedReport,
+            availableReports = availableReports,
+            onSelectReport = { viewModel.selectReport(it) },
+            onToggleLanguage = {
+                val nextLang = if (isTelugu) "English" else "Telugu"
+                viewModel.switchVoiceLanguage(nextLang)
+            },
+            onToggleMic = { viewModel.toggleVoiceMic() },
+            onToggleAutoListen = { viewModel.toggleAutoListen() },
+            onStopSpeaking = { viewModel.stopSpeaking() },
+            onStarterPromptClick = { prompt -> viewModel.sendVoiceStarterPrompt(prompt) },
+            onDismiss = { viewModel.closeVoiceChat() }
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -182,7 +273,10 @@ fun AiAssistantScreen(
         // 1. Executive Top Header
         AssistantHeader(
             selectedLanguage = selectedLanguage,
+            autoSpeakVoiceReplies = autoSpeakVoiceReplies,
             onLanguageSelected = { viewModel.setLanguage(it) },
+            onToggleAutoSpeak = { viewModel.toggleAutoSpeakVoiceReplies() },
+            onStartVoiceChat = { requestMicAndRun("voice_chat") },
             onClearChat = { viewModel.clearChatSession() }
         )
 
@@ -346,71 +440,202 @@ fun AiAssistantScreen(
             }
         }
 
-        // 3. Bottom Interactive Input Bar
+        // 3. Bottom Interactive Input Bar with Live Speech-to-Text Banner
         Surface(
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = inputPrompt,
-                    onValueChange = { inputPrompt = it },
-                    placeholder = {
-                        Text(
-                            text = if (isTelugu) "ల్యాబ్ రిపోర్టులు, మందులు లేదా విటల్స్ అడగండి..." else "Ask about lab reports, meds, or vitals...",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("ai_assistant_input_field"),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = {
-                            if (inputPrompt.isNotBlank()) {
-                                viewModel.sendUserMessage(inputPrompt)
-                                inputPrompt = ""
-                            }
-                        }
-                    )
-                )
-
-                IconButton(
-                    onClick = {
-                        if (inputPrompt.isNotBlank()) {
-                            viewModel.sendUserMessage(inputPrompt)
-                            inputPrompt = ""
-                        }
-                    },
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (inputPrompt.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        .testTag("ai_assistant_send_button")
+            Column(modifier = Modifier.fillMaxWidth()) {
+                AnimatedVisibility(
+                    visible = isSpeaking && !isVoiceChatOpen && !isQuickDictating,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send",
-                        tint = if (inputPrompt.isNotBlank()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.size(20.dp)
+                    ActiveTtsPlaybackBanner(
+                        onStopSpeaking = { viewModel.stopSpeaking() }
                     )
                 }
+
+                AnimatedVisibility(
+                    visible = isQuickDictating || !quickDictationStatusMessage.isNullOrBlank(),
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    ChatRecordingWaveformBanner(
+                        isListening = isQuickDictating,
+                        isDirectAudio = isQuickDictatingDirectAudio,
+                        isTelugu = isTelugu,
+                        amplitude = voiceAmplitude,
+                        amplitudeHistory = voiceAmplitudeHistory,
+                        elapsedSeconds = recordingElapsedSeconds,
+                        hasLiveTranscript = voiceTranscript.isNotBlank(),
+                        statusMessage = quickDictationStatusMessage,
+                        onCancelListening = { viewModel.cancelQuickMicDictation() },
+                        onDismissStatus = { viewModel.clearQuickDictationStatus() }
+                    )
+                }
+
+                val micPulseScale by animateFloatAsState(
+                    targetValue = if (isQuickDictating) 1f + (voiceAmplitude * 0.14f) else 1f,
+                    animationSpec = tween(durationMillis = 120),
+                    label = "sttMicPulse"
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = inputPrompt,
+                        onValueChange = { viewModel.updateInputPrompt(it) },
+                        placeholder = {
+                            Text(
+                                text = when {
+                                    isQuickDictating -> if (isTelugu) "వింటోంది… మాట్లాడండి" else "Listening… speak now"
+                                    isTelugu -> "రిపోర్టులు, మందులు లేదా ఏదైనా అడగండి..."
+                                    else -> "Ask about reports, meds, or anything..."
+                                },
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ai_assistant_input_field"),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = if (isQuickDictating) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = if (isQuickDictating) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        maxLines = 3,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = { viewModel.submitInputPrompt() }
+                        )
+                    )
+
+                    IconButton(
+                        onClick = { requestMicAndRun("quick_mic") },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .scale(micPulseScale)
+                            .clip(CircleShape)
+                            .background(
+                                if (isQuickDictating) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                }
+                            )
+                            .testTag("ai_quick_mic_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isQuickDictating) Icons.Default.Stop else Icons.Default.Mic,
+                            contentDescription = stringResource(
+                                id = if (isQuickDictating) R.string.ai_stt_stop_mic_cd else R.string.ai_voice_quick_mic_cd
+                            ),
+                            tint = if (isQuickDictating) {
+                                MaterialTheme.colorScheme.onError
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { viewModel.submitInputPrompt() },
+                        enabled = inputPrompt.isNotBlank(),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (inputPrompt.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            .testTag("ai_assistant_send_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = stringResource(id = R.string.ai_stt_send_cd),
+                            tint = if (inputPrompt.isNotBlank()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveTtsPlaybackBanner(
+    onStopSpeaking: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pulseTransition = rememberInfiniteTransition(label = "ttsSpeakingPulse")
+    val iconScale by pulseTransition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ttsIconScale"
+    )
+
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("ai_tts_speaking_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .size(20.dp)
+                    .scale(iconScale)
+            )
+            Text(
+                text = stringResource(id = R.string.ai_tts_speaking_now),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = onStopSpeaking,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("ai_tts_stop_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Stop,
+                    contentDescription = stringResource(id = R.string.ai_voice_stop_speaking_cd),
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = stringResource(id = R.string.ai_tts_stop_btn),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
         }
     }
@@ -419,7 +644,10 @@ fun AiAssistantScreen(
 @Composable
 private fun AssistantHeader(
     selectedLanguage: String,
+    autoSpeakVoiceReplies: Boolean,
     onLanguageSelected: (String) -> Unit,
+    onToggleAutoSpeak: () -> Unit,
+    onStartVoiceChat: () -> Unit,
     onClearChat: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -483,22 +711,57 @@ private fun AssistantHeader(
                     }
                 }
 
-                IconButton(
-                    onClick = onClearChat,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("ai_new_session_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = stringResource(id = R.string.ai_new_session),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Surface(
+                        onClick = onStartVoiceChat,
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("ai_voice_chat_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.GraphicEq,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(id = R.string.ai_voice_chat_btn),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onClearChat,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("ai_new_session_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = stringResource(id = R.string.ai_new_session),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
 
-            // Always-visible Language Selector Dropdown (English / తెలుగు)
+            // Always-visible Voice Reply (TTS) Toggle & Language Selector Bar
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -510,30 +773,71 @@ private fun AssistantHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Surface(
+                        onClick = onToggleAutoSpeak,
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (autoSpeakVoiceReplies) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (autoSpeakVoiceReplies) {
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            }
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("ai_tts_auto_speak_toggle")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Translate,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(id = R.string.ai_language_label),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (autoSpeakVoiceReplies) {
+                                    Icons.AutoMirrored.Filled.VolumeUp
+                                } else {
+                                    Icons.AutoMirrored.Filled.VolumeOff
+                                },
+                                contentDescription = stringResource(id = R.string.ai_tts_toggle_cd),
+                                tint = if (autoSpeakVoiceReplies) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(
+                                    id = if (autoSpeakVoiceReplies) {
+                                        R.string.ai_tts_voice_replies_on
+                                    } else {
+                                        R.string.ai_tts_voice_replies_off
+                                    }
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (autoSpeakVoiceReplies) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
+
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     Box {
                         Surface(
@@ -546,16 +850,23 @@ private fun AssistantHeader(
                                 .testTag("ai_language_dropdown_trigger")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                Icon(
+                                    imageVector = Icons.Default.Translate,
+                                    contentDescription = stringResource(id = R.string.ai_language_label),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 Text(
                                     text = currentLanguageDisplay,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Icon(
                                     imageVector = if (languageMenuExpanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,

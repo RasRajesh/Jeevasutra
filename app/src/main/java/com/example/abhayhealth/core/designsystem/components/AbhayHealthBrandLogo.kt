@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -60,7 +61,8 @@ fun AbhayHealthBrandLogo(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp
                 ),
-                color = textColor
+                color = textColor,
+                textAlign = TextAlign.Center
             )
             
             if (showTagline) {
@@ -100,19 +102,21 @@ private fun LogoIconBox(
                 elevation = elevation,
                 shape = shape,
                 clip = true,
-                ambientColor = Color(0xFF008B8B).copy(alpha = 0.25f),
-                spotColor = Color(0xFF001A4A).copy(alpha = 0.35f)
+                ambientColor = Color(0xFF12A39A).copy(alpha = 0.28f),
+                spotColor = Color(0xFF061325).copy(alpha = 0.4f)
             ),
         shape = shape,
-        color = Color(0xFF001A4A),
+        color = Color(0xFF061325),
         border = BorderStroke(
             width = 1.dp,
-            color = Color(0xFF008B8B).copy(alpha = 0.5f)
+            color = Color(0xFF12A39A).copy(alpha = 0.6f)
         )
     ) {
         Image(
             painter = painterResource(id = R.drawable.ic_abhay_logo),
             contentDescription = stringResource(id = R.string.app_name),
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.Center,
             modifier = Modifier.fillMaxSize()
         )
     }
@@ -129,6 +133,8 @@ fun JeevaSutraFullBrandBanner(
     Image(
         painter = painterResource(id = R.drawable.ic_abhay_logo),
         contentDescription = "JeevaSutra Master Brand Logo",
+        contentScale = ContentScale.Fit,
+        alignment = Alignment.Center,
         modifier = modifier.height(height)
     )
 }
