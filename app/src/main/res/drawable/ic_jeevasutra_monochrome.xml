@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- JeevaSutra Clean Single-Tone Monochrome Layer for Android 13+ Material You Themed Icons -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.74"
+        android:scaleY="0.74">
+
+        <!-- Outer Emblem Ring -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="3.0"
+            android:fillColor="#00000000"
+            android:pathData="M54,14.5 A39.5,39.5 0 1,0 54,93.5 A39.5,39.5 0 1,0 54,14.5 Z" />
+
+        <!-- Clean Symmetric Heart-Stethoscope Emblem -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="3.6"
+            android:fillColor="#00000000"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M54,49.5 C48.2,43.8 41.0,39.5 41.0,33.2 C41.0,28.8 44.8,26.5 49.0,28.1 C51.5,29.1 53.2,31.3 54,34.0 C54.8,31.3 56.5,29.1 59.0,28.1 C63.2,26.5 67.0,28.8 67.0,33.2 C67.0,39.5 59.8,43.8 54,49.5 C47.5,55.2 42.5,54.8 43.8,51.0 C44.9,47.8 50.6,50.2 54,49.5 C57.4,50.2 63.1,47.8 64.2,51.0 C65.5,54.8 60.5,55.2 54,49.5 Z" />
+
+        <!-- Center Life Dot at Optical Heart Center (54.0, 40.5) -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M54,37.5 A3.0,3.0 0 1,0 54,43.5 A3.0,3.0 0 1,0 54,37.5 Z" />
+
+        <!-- Clean Wordmark: "JeevaSutra" -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M28.0,67.0 H32.1 V73.3 C32.1,75.5 30.7,76.5 29.4,76.5 C28.2,76.5 27.4,75.7 27.2,74.7 H28.5 C28.6,75.1 28.9,75.3 29.4,75.3 C30.3,75.3 30.8,74.7 30.8,73.5 V68.2 H28.0 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M32.8,73.0 C32.8,71.0 34.0,69.7 35.7,69.7 C37.5,69.7 38.5,71.0 38.5,73.0 V73.3 H34.1 C34.2,74.7 35.0,75.3 35.7,75.3 C36.4,75.3 37.0,74.8 37.2,74.3 H38.4 C38.0,75.7 37.0,76.5 35.7,76.5 C34.0,76.5 32.8,75.2 32.8,73.0 Z M37.2,72.2 C37.1,71.3 36.4,70.7 35.7,70.7 C34.9,70.7 34.2,71.3 34.1,72.2 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M39.2,73.0 C39.2,71.0 40.4,69.7 42.1,69.7 C43.9,69.7 44.9,71.0 44.9,73.0 V73.3 H40.5 C40.6,74.7 41.4,75.3 42.1,75.3 C42.8,75.3 43.4,74.8 43.6,74.3 H44.8 C44.4,75.7 43.4,76.5 42.1,76.5 C40.4,76.5 39.2,75.2 39.2,73.0 Z M43.6,72.2 C43.5,71.3 42.8,70.7 42.1,70.7 C41.3,70.7 40.6,71.3 40.5,72.2 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M45.6,69.7 H46.9 L47.7,74.8 L48.5,69.7 H49.8 L48.3,76.5 H47.1 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M50.5,73.0 C50.5,71.1 51.7,69.7 53.2,69.7 C53.8,69.7 54.4,70.1 54.7,70.7 V69.7 H55.8 V76.5 H54.7 V75.6 C54.4,76.1 53.8,76.5 53.2,76.5 C51.7,76.5 50.5,75.2 50.5,73.0 Z M51.8,73.0 C51.8,74.5 52.6,75.3 53.5,75.3 C54.4,75.3 54.7,74.5 54.7,73.0 C54.7,71.5 54.4,70.7 53.5,70.7 C52.6,70.7 51.8,71.5 51.8,73.0 Z" />
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.32"
+            android:fillColor="#00000000"
+            android:strokeLineCap="round"
+            android:pathData="M61.0,68.8 C60.8,67.9 60.1,67.66 59.3,67.66 C58.2,67.66 57.5,68.3 57.5,69.3 C57.5,70.7 58.6,71.1 59.4,71.5 C60.5,72.0 61.2,72.6 61.2,73.9 C61.2,75.1 60.4,75.84 59.3,75.84 C58.3,75.84 57.6,75.4 57.4,74.6" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M62.6,69.7 H63.7 V74.0 C63.7,75.1 64.5,75.3 65.2,75.3 C65.9,75.3 66.4,74.7 66.4,73.8 V69.7 H67.5 V76.5 H66.4 V75.6 C65.9,76.1 65.3,76.5 64.6,76.5 C63.2,76.5 62.6,75.3 62.6,73.6 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M68.9,68.0 H70.0 V69.7 H71.2 V70.7 H70.0 V74.5 C70.0,75.3 70.4,75.3 71.2,75.3 V76.5 C70.0,76.5 68.9,75.7 68.9,74.5 V70.7 H68.2 V69.7 H68.9 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M71.9,69.7 H73.0 V70.8 C73.4,70.1 74.1,69.7 75.0,69.7 V70.9 C74.0,70.9 73.0,71.7 73.0,73.3 V76.5 H71.9 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M75.5,73.0 C75.5,71.1 76.7,69.7 78.2,69.7 C78.8,69.7 79.4,70.1 79.7,70.7 V69.7 H80.8 V76.5 H79.7 V75.6 C79.4,76.1 78.8,76.5 78.2,76.5 C76.7,76.5 75.5,75.2 75.5,73.0 Z M76.8,73.0 C76.8,74.5 77.6,75.3 78.5,75.3 C79.4,75.3 79.7,74.5 79.7,73.0 C79.7,71.5 79.4,70.7 78.5,70.7 C77.6,70.7 76.8,71.5 76.8,73.0 Z" />
+
+    </group>
+
+</vector>

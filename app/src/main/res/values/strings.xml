@@ -416,4 +416,39 @@
     <string name="ai_language_english">English</string>
     <string name="ai_language_telugu">తెలుగు (Telugu)</string>
     <string name="ai_new_session">New Session</string>
+
+    <!-- AI Voice Chat Strings -->
+    <string name="ai_voice_chat_btn">Voice Chat</string>
+    <string name="ai_voice_chat_title">AI Voice Chat</string>
+    <string name="ai_voice_chat_subtitle">Talk about your reports, meds, or anything</string>
+    <string name="ai_voice_status_idle">Tap the mic to start talking</string>
+    <string name="ai_voice_status_listening">Listening… speak naturally</string>
+    <string name="ai_voice_status_recording">Recording voice… tap to send</string>
+    <string name="ai_voice_status_thinking">Analyzing &amp; preparing reply…</string>
+    <string name="ai_voice_status_speaking">Speaking… tap orb to interrupt</string>
+    <string name="ai_voice_auto_listen">Auto-Listen</string>
+    <string name="ai_voice_permission_required">Microphone permission is required for AI Voice Chat.</string>
+    <string name="ai_voice_discussing_scope">Discussing: %1$s</string>
+    <string name="ai_voice_quick_mic_cd">Start voice input</string>
+    <string name="ai_voice_close_cd">Close Voice Chat</string>
+    <string name="ai_voice_stop_speaking_cd">Stop AI speaking</string>
+    <string name="ai_voice_you_said">You said</string>
+    <string name="ai_voice_ai_reply">JeevaSutra AI</string>
+    <string name="ai_voice_audio_message_label">Voice message</string>
+    <string name="ai_stt_listening_en">Listening (English)… speak your question</string>
+    <string name="ai_stt_listening_te">Listening (Telugu)… speak your question</string>
+    <string name="ai_stt_recording_audio">Recording voice clip… tap Stop to send</string>
+    <string name="ai_stt_cancel_cd">Cancel voice recording</string>
+    <string name="ai_stt_stop_mic_cd">Stop voice recording</string>
+    <string name="ai_stt_dismiss_status_cd">Dismiss voice status</string>
+    <string name="ai_stt_send_cd">Send question</string>
+    <string name="ai_waveform_live_cd">Live microphone audio waveform</string>
+    <string name="ai_waveform_rec_badge">LIVE</string>
+    <string name="ai_waveform_speak_hint">Speak your question clearly… tap Stop when done</string>
+    <string name="ai_waveform_capturing_hint">Transcribing your voice in real time…</string>
+    <string name="ai_tts_voice_replies_on">Voice Reply On</string>
+    <string name="ai_tts_voice_replies_off">Voice Reply Muted</string>
+    <string name="ai_tts_toggle_cd">Toggle spoken AI responses</string>
+    <string name="ai_tts_speaking_now">Speaking AI response…</string>
+    <string name="ai_tts_stop_btn">Stop</string>
 </resources>

@@ -406,4 +406,39 @@
     <string name="ai_language_english">English (ఇంగ్లీష్)</string>
     <string name="ai_language_telugu">తెలుగు (Telugu)</string>
     <string name="ai_new_session">కొత్త చాట్</string>
+
+    <!-- AI Voice Chat Strings -->
+    <string name="ai_voice_chat_btn">వాయిస్ చాట్</string>
+    <string name="ai_voice_chat_title">AI వాయిస్ చాట్</string>
+    <string name="ai_voice_chat_subtitle">మీ రిపోర్టులు, మందులు లేదా ఏదైనా మాట్లాడండి</string>
+    <string name="ai_voice_status_idle">మాట్లాడటానికి మైక్ నొక్కండి</string>
+    <string name="ai_voice_status_listening">వింటోంది… సహజంగా మాట్లాడండి</string>
+    <string name="ai_voice_status_recording">వాయిస్ రికార్డ్ అవుతోంది… పంపడానికి నొక్కండి</string>
+    <string name="ai_voice_status_thinking">విశ్లేషిస్తోంది &amp; సమాధానం సిద్ధం చేస్తోంది…</string>
+    <string name="ai_voice_status_speaking">మాట్లాడుతోంది… ఆపడానికి నొక్కండి</string>
+    <string name="ai_voice_auto_listen">ఆటో-లిజెన్</string>
+    <string name="ai_voice_permission_required">AI వాయిస్ చాట్ కోసం మైక్రోఫోన్ అనుమతి అవసరం.</string>
+    <string name="ai_voice_discussing_scope">చర్చ: %1$s</string>
+    <string name="ai_voice_quick_mic_cd">వాయిస్ ఇన్‌పుట్ ప్రారంభించండి</string>
+    <string name="ai_voice_close_cd">వాయిస్ చాట్ మూసివేయండి</string>
+    <string name="ai_voice_stop_speaking_cd">AI మాట్లాడటం ఆపండి</string>
+    <string name="ai_voice_you_said">మీరు చెప్పింది</string>
+    <string name="ai_voice_ai_reply">JeevaSutra AI</string>
+    <string name="ai_voice_audio_message_label">వాయిస్ సందేశం</string>
+    <string name="ai_stt_listening_en">వింటోంది (English)… మీ ప్రశ్న అడగండి</string>
+    <string name="ai_stt_listening_te">వింటోంది (తెలుగు)… మీ ప్రశ్న అడగండి</string>
+    <string name="ai_stt_recording_audio">వాయిస్ రికార్డ్ అవుతోంది… పంపడానికి ఆపండి నొక్కండి</string>
+    <string name="ai_stt_cancel_cd">వాయిస్ రికార్డింగ్ రద్దు చేయండి</string>
+    <string name="ai_stt_stop_mic_cd">వాయిస్ రికార్డింగ్ ఆపండి</string>
+    <string name="ai_stt_dismiss_status_cd">వాయిస్ స్థితిని మూసివేయండి</string>
+    <string name="ai_stt_send_cd">ప్రశ్న పంపండి</string>
+    <string name="ai_waveform_live_cd">లైవ్ మైక్రోఫోన్ ఆడియో వేవ్‌ఫామ్</string>
+    <string name="ai_waveform_rec_badge">లైవ్</string>
+    <string name="ai_waveform_speak_hint">మీ ప్రశ్నను స్పష్టంగా అడగండి… పూర్తయ్యాక ఆపండి నొక్కండి</string>
+    <string name="ai_waveform_capturing_hint">మీ మాటలను ప్రత్యక్షంగా వ్రాస్తోంది…</string>
+    <string name="ai_tts_voice_replies_on">వాయిస్ సమాధానం ఆన్</string>
+    <string name="ai_tts_voice_replies_off">వాయిస్ మ్యూట్</string>
+    <string name="ai_tts_toggle_cd">AI మాటల సమాధానాలను మార్చండి</string>
+    <string name="ai_tts_speaking_now">AI సమాధానం వినిపిస్తోంది…</string>
+    <string name="ai_tts_stop_btn">ఆపండి</string>
 </resources>

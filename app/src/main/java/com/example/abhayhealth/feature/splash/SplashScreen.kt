@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,33 +76,36 @@ fun SplashScreen(
             ),
         contentAlignment = Alignment.Center
     ) {
-        // Ambient glow ring behind the launcher logo
-        Box(
-            modifier = Modifier
-                .size(160.dp)
-                .scale(pulseScale)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF14B8A6).copy(alpha = 0.35f),
-                            Color(0xFF0D9488).copy(alpha = 0.12f),
-                            Color.Transparent
-                        )
-                    ),
-                    shape = CircleShape
-                )
-        )
-
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.padding(32.dp)
         ) {
-            // Official launcher brand logo
-            AbhayHealthBrandLogo(
-                size = 108.dp,
-                elevation = 8.dp
-            )
+            // Official launcher brand logo with centered ambient glow ring directly behind it
+            Box(
+                modifier = Modifier.size(108.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .requiredSize(160.dp)
+                        .scale(pulseScale)
+                        .background(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF14B8A6).copy(alpha = 0.35f),
+                                    Color(0xFF0D9488).copy(alpha = 0.12f),
+                                    Color.Transparent
+                                )
+                            ),
+                            shape = CircleShape
+                        )
+                )
+                AbhayHealthBrandLogo(
+                    size = 108.dp,
+                    elevation = 8.dp
+                )
+            }
 
             Spacer(modifier = Modifier.height(28.dp))
 
