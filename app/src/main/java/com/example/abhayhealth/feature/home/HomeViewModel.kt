@@ -9,7 +9,9 @@ import com.example.abhayhealth.domain.model.AuthState
 import com.example.abhayhealth.domain.model.BiomarkerStatus
 import com.example.abhayhealth.domain.model.ParsedMedicalResult
 import com.example.abhayhealth.domain.model.PatientProfile
+import com.example.abhayhealth.domain.model.FamilyMember
 import com.example.abhayhealth.domain.repository.AuthRepository
+import com.example.abhayhealth.domain.repository.FamilyMemberRepository
 import com.example.abhayhealth.domain.repository.PatientProfileRepository
 import com.example.abhayhealth.domain.repository.UserPreferencesRepository
 import com.example.abhayhealth.feature.medicines.MedicationDao
@@ -46,7 +48,8 @@ class HomeViewModel(
     private val patientProfileRepository: PatientProfileRepository? = null,
     private val vitalReadingRepository: VitalReadingRepository? = null,
     private val dispatcherProvider: DispatcherProvider = DefaultDispatcherProvider(),
-    private val firestoreHealthRepository: FirestoreHealthRepository? = null
+    private val firestoreHealthRepository: FirestoreHealthRepository? = null,
+    private val familyMemberRepository: FamilyMemberRepository? = null
 ) : ViewModel() {
 
     private val _patientProfile = MutableStateFlow<PatientProfile?>(null)
@@ -106,6 +109,31 @@ class HomeViewModel(
     val todayMedications: StateFlow<List<PrescriptionMedicationEntity>> = _todayMedications.asStateFlow()
 
     private var synthesisJob: Job? = null
+
+    val activeFamilyMember: StateFlow<FamilyMember?> = combine(
+        authRepository?.authState ?: MutableStateFlow(AuthState.Initial),
+        familyMemberRepository?.activeMemberId ?: MutableStateFlow(FamilyMember.PRIMARY_MEMBER_ID)
+    ) { authState, activeId ->
+        val uid = if (authState is AuthState.Authenticated) authState.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
+        if (uid != null && familyMemberRepository != null) {
+            val member = familyMemberRepository.getActiveMember(uid).firstOrNull()
+            member
+        } else null
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val allFamilyMembers: StateFlow<List<FamilyMember>> = combine(
+        authRepository?.authState ?: MutableStateFlow(AuthState.Initial),
+        familyMemberRepository?.activeMemberId ?: MutableStateFlow(FamilyMember.PRIMARY_MEMBER_ID)
+    ) { authState, _ ->
+        val uid = if (authState is AuthState.Authenticated) authState.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
+        if (uid != null && familyMemberRepository != null) {
+            familyMemberRepository.getAllFamilyMembers(uid).firstOrNull() ?: emptyList()
+        } else emptyList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun switchFamilyMember(memberId: String) {
+        familyMemberRepository?.switchActiveMember(memberId)
+    }
 
     init {
         observeProfile()

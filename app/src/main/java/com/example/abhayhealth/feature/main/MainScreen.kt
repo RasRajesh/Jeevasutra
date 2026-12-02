@@ -19,13 +19,13 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -36,14 +36,16 @@ import com.example.abhayhealth.R
 import com.example.abhayhealth.core.navigation.BottomNavItem
 import com.example.abhayhealth.core.navigation.NavRoutes
 import com.example.abhayhealth.data.sync.CloudSyncStatus
+import com.example.abhayhealth.feature.assistant.AiAssistantScreen
+import com.example.abhayhealth.feature.assistant.AiAssistantViewModel
+import com.example.abhayhealth.feature.family.FamilyHealthcareScreen
+import com.example.abhayhealth.feature.family.FamilyHealthcareViewModel
 import com.example.abhayhealth.feature.home.HomeScreen
 import com.example.abhayhealth.feature.home.HomeViewModel
 import com.example.abhayhealth.feature.me.MeScreen
 import com.example.abhayhealth.feature.me.MeViewModel
 import com.example.abhayhealth.feature.medicines.MedicinesScreen
 import com.example.abhayhealth.feature.medicines.MedicinesViewModel
-import com.example.abhayhealth.feature.assistant.AiAssistantScreen
-import com.example.abhayhealth.feature.assistant.AiAssistantViewModel
 import com.example.abhayhealth.feature.records.RecordsScreen
 import com.example.abhayhealth.feature.records.RecordsViewModel
 import com.example.abhayhealth.feature.trends.TrendsScreen
@@ -60,6 +62,7 @@ fun MainScreen(
     onRecordReviewClick: (Long) -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier,
+    familyHealthcareViewModel: FamilyHealthcareViewModel? = null,
     aiAssistantViewModel: AiAssistantViewModel? = null,
     syncStatus: CloudSyncStatus = CloudSyncStatus.ONLINE_SYNCED,
     navController: NavHostController = rememberNavController()
@@ -163,75 +166,92 @@ fun MainScreen(
                 startDestination = NavRoutes.MainTab.HOME,
                 modifier = Modifier.weight(1f)
             ) {
-            composable(NavRoutes.MainTab.HOME) {
-                HomeScreen(
-                    viewModel = homeViewModel,
-                    onAddRecordClick = {
-                        navController.navigate(NavRoutes.MainTab.RECORDS) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
+                composable(NavRoutes.MainTab.HOME) {
+                    HomeScreen(
+                        viewModel = homeViewModel,
+                        onAddRecordClick = {
+                            navController.navigate(NavRoutes.MainTab.RECORDS) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
                             }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onOpenHealthDashboard = {
-                        navController.navigate(NavRoutes.MainTab.TRENDS) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
+                        },
+                        onOpenHealthDashboard = {
+                            navController.navigate(NavRoutes.MainTab.TRENDS) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
                             }
-                            launchSingleTop = true
-                            restoreState = true
+                        },
+                        onOpenFamilyHealthcare = {
+                            navController.navigate(NavRoutes.MainTab.FAMILY) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
                         }
+                    )
+                }
+                composable(NavRoutes.MainTab.FAMILY) {
+                    if (familyHealthcareViewModel != null) {
+                        FamilyHealthcareScreen(
+                            viewModel = familyHealthcareViewModel,
+                            onNavigateBack = { navController.popBackStack() }
+                        )
                     }
-                )
-            }
-            composable(NavRoutes.MainTab.AI_ASSISTANT) {
-                if (aiAssistantViewModel != null) {
-                    AiAssistantScreen(viewModel = aiAssistantViewModel)
+                }
+                composable(NavRoutes.MainTab.AI_ASSISTANT) {
+                    if (aiAssistantViewModel != null) {
+                        AiAssistantScreen(viewModel = aiAssistantViewModel)
+                    }
+                }
+                composable(NavRoutes.MainTab.RECORDS) {
+                    RecordsScreen(
+                        viewModel = recordsViewModel,
+                        onReviewClick = onRecordReviewClick
+                    )
+                }
+                composable(NavRoutes.MainTab.TRENDS) {
+                    TrendsScreen(
+                        viewModel = trendsViewModel,
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+                composable(NavRoutes.MainTab.MEDICINES) {
+                    MedicinesScreen(viewModel = medicinesViewModel)
+                }
+                composable(NavRoutes.MainTab.ME) {
+                    MeScreen(
+                        viewModel = meViewModel,
+                        onEditProfileClick = onEditProfileClick,
+                        onSignOutClick = onSignOutClick,
+                        onNavigateToRecords = {
+                            navController.navigate(NavRoutes.MainTab.RECORDS) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        onNavigateToMedicines = {
+                            navController.navigate(NavRoutes.MainTab.MEDICINES) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
                 }
             }
-            composable(NavRoutes.MainTab.RECORDS) {
-                RecordsScreen(
-                    viewModel = recordsViewModel,
-                    onReviewClick = onRecordReviewClick
-                )
-            }
-            composable(NavRoutes.MainTab.TRENDS) {
-                TrendsScreen(
-                    viewModel = trendsViewModel,
-                    onBackClick = { navController.popBackStack() }
-                )
-            }
-            composable(NavRoutes.MainTab.MEDICINES) {
-                MedicinesScreen(viewModel = medicinesViewModel)
-            }
-            composable(NavRoutes.MainTab.ME) {
-                MeScreen(
-                    viewModel = meViewModel,
-                    onEditProfileClick = onEditProfileClick,
-                    onSignOutClick = onSignOutClick,
-                    onNavigateToRecords = {
-                        navController.navigate(NavRoutes.MainTab.RECORDS) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onNavigateToMedicines = {
-                        navController.navigate(NavRoutes.MainTab.MEDICINES) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
-                )
-            }
-        }
         }
     }
 }

@@ -3,8 +3,8 @@ package com.example.abhayhealth.core.navigation
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Person
@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.abhayhealth.R
 
 /**
- * Bottom navigation bar tabs for the Patient experience.
+ * Bottom navigation bar tabs for the Patient & Family experience.
  */
 sealed class BottomNavItem(
     val route: String,
@@ -23,6 +23,12 @@ sealed class BottomNavItem(
         route = NavRoutes.MainTab.HOME,
         titleRes = R.string.nav_home,
         icon = Icons.Default.Home
+    )
+
+    data object Family : BottomNavItem(
+        route = NavRoutes.MainTab.FAMILY,
+        titleRes = R.string.nav_family,
+        icon = Icons.Default.Groups
     )
 
     data object Assistant : BottomNavItem(
@@ -50,6 +56,6 @@ sealed class BottomNavItem(
     )
 
     companion object {
-        val items = listOf(Home, Assistant, Records, Medicines, Me)
+        val items = listOf(Home, Family, Assistant, Records, Medicines, Me)
     }
 }

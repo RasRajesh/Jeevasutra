@@ -97,6 +97,7 @@ import com.example.abhayhealth.core.designsystem.components.AbhayHealthBrandLogo
 import com.example.abhayhealth.core.designsystem.components.AbhayPrimaryButton
 import com.example.abhayhealth.core.designsystem.components.EmptyStateContent
 import com.example.abhayhealth.domain.model.ParsedMedicalResult
+import com.example.abhayhealth.core.designsystem.components.FamilyMemberSelectorBar
 import com.example.abhayhealth.domain.model.BiomarkerStatus
 import com.example.abhayhealth.feature.medicines.PrescriptionMedicationEntity
 import com.example.abhayhealth.feature.medicines.MedicationAdvisoryHelper
@@ -112,7 +113,8 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     modifier: Modifier = Modifier,
     onAddRecordClick: () -> Unit = {},
-    onOpenHealthDashboard: () -> Unit = {}
+    onOpenHealthDashboard: () -> Unit = {},
+    onOpenFamilyHealthcare: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showManualAddVitalDialog by remember { mutableStateOf(false) }
@@ -202,6 +204,19 @@ fun HomeScreen(
         contentPadding = PaddingValues(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // 0. Active Family Member Selector Bar
+        item {
+            val activeMember by viewModel.activeFamilyMember.collectAsState()
+            val allMembers by viewModel.allFamilyMembers.collectAsState()
+            FamilyMemberSelectorBar(
+                activeMember = activeMember,
+                allMembers = allMembers,
+                onSelectMember = { viewModel.switchFamilyMember(it) },
+                onAddMemberClick = { onOpenFamilyHealthcare?.invoke() },
+                onNavigateToFamilyOverview = onOpenFamilyHealthcare
+            )
+        }
+
         // 1. Greeting & Brand / Profile Header
         item {
             Row(
