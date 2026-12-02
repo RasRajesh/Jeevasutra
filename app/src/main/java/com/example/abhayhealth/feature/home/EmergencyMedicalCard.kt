@@ -4,6 +4,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Emergency
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -42,13 +45,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.example.abhayhealth.domain.model.PatientProfile
 import kotlinx.coroutines.delay
 
 /**
- * Single Emergency SOS Button Card.
- * Requires pressing and holding for 5 seconds to dial emergency (108 / Emergency Contact).
+ * Emergency SOS Call & Government Health Helpline Card.
+ * Designed for Rural & Middle-Class healthcare access:
+ * 1) Press and hold 5 seconds to dial Primary Emergency Contact.
+ * 2) 1-Tap Quick Dial for 108 (Free Ambulance) & 104 (Health Helpline).
  */
 @Composable
 fun EmergencyMedicalCard(
@@ -115,83 +121,166 @@ fun EmergencyMedicalCard(
         ),
         modifier = modifier.fillMaxWidth()
     ) {
-        Surface(
-            onClick = {}, // Register click listener to track press interaction
-            interactionSource = interactionSource,
-            color = Color.Transparent,
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Surface(
+                onClick = {},
+                interactionSource = interactionSource,
+                color = Color.Transparent,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isPressed) Color.White.copy(alpha = 0.25f) else Color(0x22E53935),
-                            modifier = Modifier.size(38.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Emergency,
-                                    contentDescription = null,
-                                    tint = if (isPressed) Color.White else Color(0xFFE53935),
-                                    modifier = Modifier.size(20.dp)
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isPressed) Color.White.copy(alpha = 0.25f) else Color(0x22E53935),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Emergency,
+                                        contentDescription = null,
+                                        tint = if (isPressed) Color.White else Color(0xFFE53935),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isPressed) "HOLDING FOR SOS DIAL..." else "Emergency SOS Call",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isPressed) Color.White else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Press & hold 5s to dial $contactLabel",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isPressed) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isPressed) "HOLDING FOR SOS DIAL..." else "Emergency SOS Call",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isPressed) Color.White else MaterialTheme.colorScheme.onSurface
+
+                        Icon(
+                            imageVector = Icons.Default.Call,
+                            contentDescription = null,
+                            tint = if (isPressed) Color.White else Color(0xFFE53935),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    if (isPressed) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = Color.White,
+                            trackColor = Color.White.copy(alpha = 0.35f)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Dialing in $secondsRemaining second${if (secondsRemaining > 1) "s" else ""}...",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+
+            if (!isPressed) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // 108 Free Ambulance Chip
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                val dialIntent = Intent(Intent.ACTION_DIAL, "tel:108".toUri())
+                                context.startActivity(dialIntent)
+                            },
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFE53935).copy(alpha = 0.1f),
+                        border = BorderStroke(1.dp, Color(0xFFE53935).copy(alpha = 0.3f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LocalHospital,
+                                contentDescription = null,
+                                tint = Color(0xFFD32F2F),
+                                modifier = Modifier.size(16.dp)
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Press and hold 5 sec to dial $contactLabel",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isPressed) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "🚑 108 Ambulance",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                ),
+                                color = Color(0xFFD32F2F)
                             )
                         }
                     }
 
-                    Icon(
-                        imageVector = Icons.Default.Call,
-                        contentDescription = null,
-                        tint = if (isPressed) Color.White else Color(0xFFE53935),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                if (isPressed) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    LinearProgressIndicator(
-                        progress = { progress },
+                    // 104 Health Helpline Chip
+                    Surface(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = Color.White,
-                        trackColor = Color.White.copy(alpha = 0.35f)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Dialing in $secondsRemaining second${if (secondsRemaining > 1) "s" else ""}...",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
+                            .weight(1f)
+                            .clickable {
+                                val dialIntent = Intent(Intent.ACTION_DIAL, "tel:104".toUri())
+                                context.startActivity(dialIntent)
+                            },
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF00897B).copy(alpha = 0.1f),
+                        border = BorderStroke(1.dp, Color(0xFF00897B).copy(alpha = 0.3f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PhoneInTalk,
+                                contentDescription = null,
+                                tint = Color(0xFF00695C),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "📞 104 Health Line",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                ),
+                                color = Color(0xFF00695C)
+                            )
+                        }
+                    }
                 }
             }
         }
