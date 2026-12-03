@@ -12,7 +12,9 @@ import com.example.abhayhealth.data.remote.MedicalRecordDoc
 import com.example.abhayhealth.data.remote.MedicineIntakeLogDoc
 import com.example.abhayhealth.data.remote.VitalReadingDoc
 import com.example.abhayhealth.domain.model.AuthState
+import com.example.abhayhealth.domain.model.FamilyMember
 import com.example.abhayhealth.domain.repository.AuthRepository
+import com.example.abhayhealth.domain.repository.FamilyMemberRepository
 import com.example.abhayhealth.domain.repository.PatientProfileRepository
 import com.example.abhayhealth.feature.medicines.MedicationDao
 import com.example.abhayhealth.feature.medicines.MedicineIntakeLogDao
@@ -153,7 +155,8 @@ class TrendsViewModel(
     private val firestoreHealthRepository: FirestoreHealthRepository? = null,
     private val medicineIntakeLogDao: MedicineIntakeLogDao? = null,
     private val patientProfileRepository: PatientProfileRepository? = null,
-    private val medicationDao: MedicationDao? = null
+    private val medicationDao: MedicationDao? = null,
+    private val familyMemberRepository: FamilyMemberRepository? = null
 ) : ViewModel() {
 
     private val _labTrends = MutableStateFlow<List<BiomarkerTrend>>(emptyList())
@@ -246,6 +249,16 @@ class TrendsViewModel(
         _showAddVitalDialog.value = false
     }
 
+    private suspend fun getEffectiveUid(): String? {
+        val primaryUid = authRepository?.currentUser?.uid?.ifBlank { null } ?: return null
+        return if (familyMemberRepository != null) {
+            val activeMember = familyMemberRepository.getActiveMember(primaryUid).first()
+            activeMember.effectiveAccountUid
+        } else {
+            primaryUid
+        }
+    }
+
     fun logDashboardVital(
         type: VitalType,
         systolic: Double?,
@@ -254,8 +267,8 @@ class TrendsViewModel(
         glucoseMgDl: Double?,
         notes: String
     ) {
-        val uid = authRepository?.currentUser?.uid?.ifBlank { null } ?: return
         viewModelScope.launch(dispatcherProvider.io) {
+            val uid = getEffectiveUid() ?: return@launch
             val now = System.currentTimeMillis()
             val baseEntity = VitalReadingEntity(
                 accountUid = uid,
@@ -278,11 +291,14 @@ class TrendsViewModel(
     private fun observeBiomarkersAndDashboard() {
         viewModelScope.launch(dispatcherProvider.main) {
             val authRepo = authRepository ?: return@launch
-            authRepo.authState.collectLatest { state ->
-                val uid = when (state) {
-                    is AuthState.Authenticated -> state.user.uid
-                    else -> authRepo.currentUser?.uid?.ifBlank { null }
-                }
+            val activeMemberIdFlow = familyMemberRepository?.activeMemberId ?: MutableStateFlow(FamilyMember.PRIMARY_MEMBER_ID)
+
+            combine(authRepo.authState, activeMemberIdFlow) { state, activeId ->
+                val primaryUid = if (state is AuthState.Authenticated) state.user.uid else authRepo.currentUser?.uid?.ifBlank { null }
+                if (primaryUid.isNullOrBlank()) null
+                else if (activeId == FamilyMember.PRIMARY_MEMBER_ID || familyMemberRepository == null) primaryUid
+                else "${primaryUid}_fm_${activeId}"
+            }.collectLatest { uid ->
                 if (uid == null) {
                     _biomarkerTrends.value = emptyList()
                     _labTrends.value = emptyList()
@@ -340,11 +356,14 @@ class TrendsViewModel(
     private fun observeIntakeHistoryAndMedications() {
         viewModelScope.launch(dispatcherProvider.main) {
             val authRepo = authRepository ?: return@launch
-            authRepo.authState.collectLatest { state ->
-                val uid = when (state) {
-                    is AuthState.Authenticated -> state.user.uid
-                    else -> authRepo.currentUser?.uid?.ifBlank { null }
-                }
+            val activeMemberIdFlow = familyMemberRepository?.activeMemberId ?: MutableStateFlow(FamilyMember.PRIMARY_MEMBER_ID)
+
+            combine(authRepo.authState, activeMemberIdFlow) { state, activeId ->
+                val primaryUid = if (state is AuthState.Authenticated) state.user.uid else authRepo.currentUser?.uid?.ifBlank { null }
+                if (primaryUid.isNullOrBlank()) null
+                else if (activeId == FamilyMember.PRIMARY_MEMBER_ID || familyMemberRepository == null) primaryUid
+                else "${primaryUid}_fm_${activeId}"
+            }.collectLatest { uid ->
                 if (uid == null) {
                     _intakeLogs.value = emptyList()
                     _activeMedications.value = emptyList()
@@ -796,11 +815,14 @@ class TrendsViewModel(
         val symptomRepo = symptomLogRepository ?: return
         viewModelScope.launch(dispatcherProvider.main) {
             val authRepo = authRepository ?: return@launch
-            authRepo.authState.collectLatest { state ->
-                val uid = when (state) {
-                    is AuthState.Authenticated -> state.user.uid
-                    else -> authRepo.currentUser?.uid?.ifBlank { null }
-                }
+            val activeMemberIdFlow = familyMemberRepository?.activeMemberId ?: MutableStateFlow(FamilyMember.PRIMARY_MEMBER_ID)
+
+            combine(authRepo.authState, activeMemberIdFlow) { state, activeId ->
+                val primaryUid = if (state is AuthState.Authenticated) state.user.uid else authRepo.currentUser?.uid?.ifBlank { null }
+                if (primaryUid.isNullOrBlank()) null
+                else if (activeId == FamilyMember.PRIMARY_MEMBER_ID || familyMemberRepository == null) primaryUid
+                else "${primaryUid}_fm_${activeId}"
+            }.collectLatest { uid ->
                 if (uid == null) {
                     _symptoms.value = emptyList()
                     return@collectLatest
@@ -828,10 +850,10 @@ class TrendsViewModel(
         triggers: String,
         durationMinutes: Int
     ) {
-        val uid = authRepository?.currentUser?.uid?.ifBlank { null } ?: return
         val repo = symptomLogRepository ?: return
 
         viewModelScope.launch(dispatcherProvider.main) {
+            val uid = getEffectiveUid() ?: return@launch
             val entity = SymptomLogEntity(
                 accountUid = uid,
                 symptomName = symptomName,

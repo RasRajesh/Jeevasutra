@@ -8,7 +8,9 @@ import com.example.abhayhealth.core.common.DefaultDispatcherProvider
 import com.example.abhayhealth.core.common.DispatcherProvider
 import com.example.abhayhealth.data.remote.FirestoreHealthRepository
 import com.example.abhayhealth.domain.model.AuthState
+import com.example.abhayhealth.domain.model.FamilyMember
 import com.example.abhayhealth.domain.repository.AuthRepository
+import com.example.abhayhealth.domain.repository.FamilyMemberRepository
 import com.example.abhayhealth.domain.repository.PatientProfileRepository
 import com.example.abhayhealth.feature.medicines.MedicationAlarmScheduler
 import com.example.abhayhealth.feature.medicines.MedicationDao
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -33,7 +36,8 @@ class RecordsViewModel(
     private val medicationDao: MedicationDao? = null,
     private val vitalReadingRepository: VitalReadingRepository? = null,
     private val patientProfileRepository: PatientProfileRepository? = null,
-    private val firestoreHealthRepository: FirestoreHealthRepository? = null
+    private val firestoreHealthRepository: FirestoreHealthRepository? = null,
+    private val familyMemberRepository: FamilyMemberRepository? = null
 ) : ViewModel() {
 
     private val _records = MutableStateFlow<List<MedicalRecord>>(emptyList())
@@ -75,34 +79,40 @@ class RecordsViewModel(
         observeAuthState()
     }
 
-    private fun currentUidOrNull(): String? {
-        return authRepository?.currentUser?.uid?.ifBlank { null }
+    private suspend fun currentUidOrNull(): String? {
+        val primaryUid = authRepository?.currentUser?.uid?.ifBlank { null } ?: return null
+        return if (familyMemberRepository != null) {
+            val activeMember = familyMemberRepository.getActiveMember(primaryUid).first()
+            activeMember.effectiveAccountUid
+        } else {
+            primaryUid
+        }
     }
 
     private fun observeAuthState() {
         val authRepo = authRepository ?: return
         viewModelScope.launch(dispatcherProvider.main) {
-            authRepo.authState.collectLatest { state ->
-                when (state) {
-                    is AuthState.Authenticated -> {
-                        observeRecordsForUid(state.user.uid)
-                    }
-                    else -> {
-                        val currentUid = currentUidOrNull()
-                        if (currentUid != null) {
-                            observeRecordsForUid(currentUid)
-                        } else {
-                            clearAllState()
-                        }
-                    }
+            val activeMemberIdFlow = familyMemberRepository?.activeMemberId ?: MutableStateFlow(FamilyMember.PRIMARY_MEMBER_ID)
+            combine(authRepo.authState, activeMemberIdFlow) { state, activeId ->
+                val primaryUid = if (state is AuthState.Authenticated) state.user.uid else authRepository.currentUser?.uid?.ifBlank { null }
+                if (primaryUid.isNullOrBlank()) null
+                else if (activeId == FamilyMember.PRIMARY_MEMBER_ID || familyMemberRepository == null) primaryUid
+                else "${primaryUid}_fm_${activeId}"
+            }.collectLatest { uid ->
+                if (uid != null) {
+                    observeRecordsForUid(uid)
+                } else {
+                    clearAllState()
                 }
             }
         }
     }
 
     fun observeRecords() {
-        val uid = currentUidOrNull() ?: return
-        observeRecordsForUid(uid)
+        viewModelScope.launch(dispatcherProvider.main) {
+            val uid = currentUidOrNull() ?: return@launch
+            observeRecordsForUid(uid)
+        }
     }
 
     private fun observeRecordsForUid(uid: String) {
@@ -132,8 +142,10 @@ class RecordsViewModel(
 
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
-        val uid = currentUidOrNull() ?: return
-        observeRecordsForUid(uid)
+        viewModelScope.launch(dispatcherProvider.main) {
+            val uid = currentUidOrNull() ?: return@launch
+            observeRecordsForUid(uid)
+        }
     }
 
     fun clearMessages() {
@@ -142,11 +154,6 @@ class RecordsViewModel(
     }
 
     fun importDocument(uri: Uri, context: Context, onImported: ((Long) -> Unit)? = null) {
-        val uid = currentUidOrNull()
-        if (uid == null) {
-            _errorMessage.value = "Please sign in with Google before importing medical records."
-            return
-        }
         val repo = medicalRecordRepository
         if (repo == null) {
             _errorMessage.value = "Local database unavailable."
@@ -154,6 +161,12 @@ class RecordsViewModel(
         }
 
         viewModelScope.launch(dispatcherProvider.main) {
+            val uid = currentUidOrNull()
+            if (uid == null) {
+                _errorMessage.value = "Please sign in before importing medical records."
+                return@launch
+            }
+
             _isImporting.value = true
             _errorMessage.value = null
             _extractionStatusMessage.value = "Analyzing document and reading medical fields..."
@@ -193,20 +206,24 @@ class RecordsViewModel(
     }
 
     fun openRecord(record: MedicalRecord, context: Context) {
-        val uid = currentUidOrNull() ?: record.accountUid
-        val error = DocumentImportManager.openRecord(record, context, uid)
-        if (error != null) {
-            _errorMessage.value = error
+        viewModelScope.launch(dispatcherProvider.main) {
+            val uid = currentUidOrNull() ?: record.accountUid
+            val error = DocumentImportManager.openRecord(record, context, uid)
+            if (error != null) {
+                _errorMessage.value = error
+            }
         }
     }
 
     fun requestDeleteRecord(record: MedicalRecord) {
-        val uid = currentUidOrNull()
-        if (uid == null || (record.accountUid != uid && record.accountUid != "local_user")) {
-            _errorMessage.value = "Unauthorized delete request."
-            return
+        viewModelScope.launch(dispatcherProvider.main) {
+            val uid = currentUidOrNull()
+            if (uid == null || (record.accountUid != uid && record.accountUid != "local_user")) {
+                _errorMessage.value = "Unauthorized delete request."
+                return@launch
+            }
+            _recordToDelete.value = record
         }
-        _recordToDelete.value = record
     }
 
     fun cancelDeleteRecord() {
@@ -215,15 +232,15 @@ class RecordsViewModel(
 
     fun confirmDeleteRecord(context: Context) {
         val record = _recordToDelete.value ?: return
-        val uid = currentUidOrNull()
-        if (uid == null || (record.accountUid != uid && record.accountUid != "local_user")) {
-            _errorMessage.value = "Unauthorized delete request."
-            _recordToDelete.value = null
-            return
-        }
-
         val repo = medicalRecordRepository ?: return
         viewModelScope.launch(dispatcherProvider.main) {
+            val uid = currentUidOrNull()
+            if (uid == null || (record.accountUid != uid && record.accountUid != "local_user")) {
+                _errorMessage.value = "Unauthorized delete request."
+                _recordToDelete.value = null
+                return@launch
+            }
+
             try {
                 repo.deleteRecord(record)
                 firestoreHealthRepository?.enqueueDeleteMedicalRecord(record.accountUid, record.id)
@@ -240,10 +257,12 @@ class RecordsViewModel(
     }
 
     fun openExportDialog() {
-        val uid = currentUidOrNull() ?: return
-        refreshCounts(uid)
-        _exportState.value = ExportReportState.Idle
-        _showExportDialog.value = true
+        viewModelScope.launch(dispatcherProvider.main) {
+            val uid = currentUidOrNull() ?: return@launch
+            refreshCounts(uid)
+            _exportState.value = ExportReportState.Idle
+            _showExportDialog.value = true
+        }
     }
 
     fun dismissExportDialog() {
@@ -283,8 +302,6 @@ class RecordsViewModel(
     }
 
     private fun performExport(context: Context, onReady: (MedicalReportExportManager, File, String) -> Unit) {
-        val uid = currentUidOrNull() ?: return
-
         val recordRepo = medicalRecordRepository
         val medDao = medicationDao
         val vitalRepo = vitalReadingRepository
@@ -296,6 +313,7 @@ class RecordsViewModel(
         }
 
         viewModelScope.launch(dispatcherProvider.main) {
+            val uid = currentUidOrNull() ?: return@launch
             _exportState.value = ExportReportState.Generating
             try {
                 val exportManager = MedicalReportExportManager(
