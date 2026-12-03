@@ -95,9 +95,6 @@ fun AiVoiceChatDialog(
     onStarterPromptClick: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val isTelugu = selectedLanguage == "Telugu"
-    var reportMenuExpanded by remember { mutableStateOf(false) }
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -106,23 +103,68 @@ fun AiVoiceChatDialog(
         )
     ) {
         BackHandler(onBack = onDismiss)
-
-        val backdropBrush = Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF061523),
-                Color(0xFF0A2736),
-                Color(0xFF05131E)
-            )
+        AiVoiceChatContent(
+            voiceState = voiceState,
+            transcript = transcript,
+            replyPreview = replyPreview,
+            amplitude = amplitude,
+            amplitudeHistory = amplitudeHistory,
+            autoListenEnabled = autoListenEnabled,
+            errorMessage = errorMessage,
+            selectedLanguage = selectedLanguage,
+            selectedReport = selectedReport,
+            availableReports = availableReports,
+            onSelectReport = onSelectReport,
+            onToggleLanguage = onToggleLanguage,
+            onToggleMic = onToggleMic,
+            onToggleAutoListen = onToggleAutoListen,
+            onStopSpeaking = onStopSpeaking,
+            onStarterPromptClick = onStarterPromptClick,
+            onDismiss = onDismiss
         )
+    }
+}
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(backdropBrush)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .testTag("ai_voice_chat_overlay")
-        ) {
+@Composable
+fun AiVoiceChatContent(
+    voiceState: VoiceChatState,
+    transcript: String,
+    replyPreview: String,
+    amplitude: Float,
+    amplitudeHistory: List<Float> = emptyList(),
+    autoListenEnabled: Boolean,
+    errorMessage: String?,
+    selectedLanguage: String,
+    selectedReport: ReportOption,
+    availableReports: List<ReportOption>,
+    onSelectReport: (ReportOption) -> Unit,
+    onToggleLanguage: () -> Unit,
+    onToggleMic: () -> Unit,
+    onToggleAutoListen: () -> Unit,
+    onStopSpeaking: () -> Unit,
+    onStarterPromptClick: (String) -> Unit,
+    onDismiss: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val isTelugu = selectedLanguage == "Telugu"
+    var reportMenuExpanded by remember { mutableStateOf(false) }
+
+    val backdropBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color(0xFF061523),
+            Color(0xFF0A2736),
+            Color(0xFF05131E)
+        )
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(backdropBrush)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .testTag("ai_voice_chat_overlay")
+    ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -221,19 +263,21 @@ fun AiVoiceChatDialog(
 
                     Spacer(modifier = Modifier.width(6.dp))
 
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.1f))
-                            .testTag("voice_chat_close_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(id = R.string.ai_voice_close_cd),
-                            tint = Color.White
-                        )
+                    if (onDismiss != null) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.1f))
+                                .testTag("voice_chat_close_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(id = R.string.ai_voice_close_cd),
+                                tint = Color.White
+                            )
+                        }
                     }
                 }
 
@@ -519,7 +563,6 @@ fun AiVoiceChatDialog(
             }
         }
     }
-}
 
 @Composable
 private fun VoiceReactiveOrb(
