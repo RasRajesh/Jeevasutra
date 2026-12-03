@@ -7,12 +7,16 @@ import com.example.abhayhealth.core.common.DefaultDispatcherProvider
 import com.example.abhayhealth.core.common.DispatcherProvider
 import com.example.abhayhealth.data.remote.FirestoreHealthRepository
 import com.example.abhayhealth.domain.model.AuthState
+import com.example.abhayhealth.domain.model.FamilyMember
 import com.example.abhayhealth.domain.repository.AuthRepository
+import com.example.abhayhealth.domain.repository.FamilyMemberRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -30,7 +34,8 @@ class MedicinesViewModel(
     context: Context? = null,
     private val dispatcherProvider: DispatcherProvider = DefaultDispatcherProvider(),
     private val firestoreHealthRepository: FirestoreHealthRepository? = null,
-    private val medicineIntakeLogDao: MedicineIntakeLogDao? = null
+    private val medicineIntakeLogDao: MedicineIntakeLogDao? = null,
+    private val familyMemberRepository: FamilyMemberRepository? = null
 ) : ViewModel() {
 
     private val appContext: Context? = context?.applicationContext
@@ -60,15 +65,27 @@ class MedicinesViewModel(
         observeAuthState()
     }
 
-    private fun getCurrentUid(): String? {
-        return authRepository?.currentUser?.uid?.ifBlank { null }
+    private suspend fun getCurrentUid(): String? {
+        val primaryUid = authRepository?.currentUser?.uid?.ifBlank { null } ?: return null
+        return if (familyMemberRepository != null) {
+            val activeMember = familyMemberRepository.getActiveMember(primaryUid).first()
+            activeMember.effectiveAccountUid
+        } else {
+            primaryUid
+        }
     }
 
     private fun observeAuthState() {
         viewModelScope.launch(dispatcherProvider.main) {
             val authFlow = authRepository?.authState ?: MutableStateFlow(AuthState.Initial)
-            authFlow.collectLatest { state ->
-                val uid = if (state is AuthState.Authenticated) state.user.uid else getCurrentUid()
+            val activeMemberIdFlow = familyMemberRepository?.activeMemberId ?: MutableStateFlow(FamilyMember.PRIMARY_MEMBER_ID)
+
+            combine(authFlow, activeMemberIdFlow) { state, activeId ->
+                val primaryUid = if (state is AuthState.Authenticated) state.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
+                if (primaryUid.isNullOrBlank()) null
+                else if (activeId == FamilyMember.PRIMARY_MEMBER_ID || familyMemberRepository == null) primaryUid
+                else "${primaryUid}_fm_${activeId}"
+            }.collectLatest { uid ->
                 if (uid == null) {
                     observeJob?.cancel()
                     observeLogsJob?.cancel()
@@ -154,10 +171,10 @@ class MedicinesViewModel(
 
     fun updateMedication(id: String, name: String, dosage: String, timeSlot: String) {
         if (name.isBlank()) return
-        val uid = getCurrentUid() ?: return
         val dao = medicationDao ?: return
 
         viewModelScope.launch(dispatcherProvider.main) {
+            val uid = getCurrentUid() ?: return@launch
             val updated = withContext(dispatcherProvider.io) {
                 dao.updateMedication(
                     id = id,
@@ -199,17 +216,17 @@ class MedicinesViewModel(
 
     fun addMedication(name: String, dosage: String, timeSlot: String) {
         if (name.isBlank()) return
-        val uid = getCurrentUid() ?: return
         val dao = medicationDao ?: return
 
-        val entity = PrescriptionMedicationEntity(
-            accountUid = uid,
-            name = name.trim(),
-            dosage = dosage.trim().ifBlank { "1 Tablet" },
-            timeSlot = timeSlot
-        )
-
         viewModelScope.launch(dispatcherProvider.main) {
+            val uid = getCurrentUid() ?: return@launch
+            val entity = PrescriptionMedicationEntity(
+                accountUid = uid,
+                name = name.trim(),
+                dosage = dosage.trim().ifBlank { "1 Tablet" },
+                timeSlot = timeSlot
+            )
+
             withContext(dispatcherProvider.io) {
                 dao.insertOrUpdate(entity)
             }
@@ -231,10 +248,10 @@ class MedicinesViewModel(
     }
 
     fun toggleDoseTaken(id: String) {
-        val uid = getCurrentUid() ?: return
         val dao = medicationDao ?: return
 
         viewModelScope.launch(dispatcherProvider.main) {
+            val uid = getCurrentUid() ?: return@launch
             val updated = withContext(dispatcherProvider.io) {
                 dao.toggleDoseTaken(id, uid)
                 val med = dao.getMedicationByIdSync(id, uid)
@@ -265,18 +282,19 @@ class MedicinesViewModel(
         status: String = MedicineIntakeLogEntity.STATUS_TAKEN,
         notes: String = ""
     ) {
-        val uid = getCurrentUid() ?: return
-        val logEntry = MedicineIntakeLogEntity(
-            accountUid = uid,
-            medicationId = medication.id,
-            medicationName = medication.name,
-            dosage = medication.dosage,
-            timeSlot = medication.timeSlot,
-            takenAtTimestamp = System.currentTimeMillis(),
-            status = status,
-            notes = notes.trim()
-        )
         viewModelScope.launch(dispatcherProvider.main) {
+            val uid = getCurrentUid() ?: return@launch
+            val logEntry = MedicineIntakeLogEntity(
+                accountUid = uid,
+                medicationId = medication.id,
+                medicationName = medication.name,
+                dosage = medication.dosage,
+                timeSlot = medication.timeSlot,
+                takenAtTimestamp = System.currentTimeMillis(),
+                status = status,
+                notes = notes.trim()
+            )
+
             withContext(dispatcherProvider.io) {
                 medicineIntakeLogDao?.insertOrUpdate(logEntry)
                 if (status == MedicineIntakeLogEntity.STATUS_TAKEN) {
@@ -291,8 +309,8 @@ class MedicinesViewModel(
     }
 
     fun deleteIntakeLog(logId: String) {
-        val uid = getCurrentUid() ?: return
         viewModelScope.launch(dispatcherProvider.main) {
+            val uid = getCurrentUid() ?: return@launch
             withContext(dispatcherProvider.io) {
                 medicineIntakeLogDao?.deleteLog(logId, uid)
             }
@@ -301,7 +319,6 @@ class MedicinesViewModel(
     }
 
     fun removeMedication(id: String) {
-        val uid = getCurrentUid() ?: return
         val dao = medicationDao ?: return
 
         // Cancel scheduled alarm when removed
@@ -310,6 +327,7 @@ class MedicinesViewModel(
         }
 
         viewModelScope.launch(dispatcherProvider.main) {
+            val uid = getCurrentUid() ?: return@launch
             withContext(dispatcherProvider.io) {
                 dao.deleteMedication(id, uid)
             }

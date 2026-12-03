@@ -8,9 +8,11 @@ import com.example.abhayhealth.core.common.DefaultDispatcherProvider
 import com.example.abhayhealth.core.common.DispatcherProvider
 import com.example.abhayhealth.domain.model.AuthState
 import com.example.abhayhealth.domain.model.BiomarkerStatus
+import com.example.abhayhealth.domain.model.FamilyMember
 import com.example.abhayhealth.domain.model.ParsedMedicalResult
 import com.example.abhayhealth.domain.model.PatientProfile
 import com.example.abhayhealth.domain.repository.AuthRepository
+import com.example.abhayhealth.domain.repository.FamilyMemberRepository
 import com.example.abhayhealth.domain.repository.PatientProfileRepository
 import com.example.abhayhealth.domain.repository.UserPreferencesRepository
 import com.example.abhayhealth.feature.medicines.MedicationDao
@@ -128,7 +130,8 @@ class AiAssistantViewModel(
     private val vitalReadingRepository: VitalReadingRepository? = null,
     private val dispatcherProvider: DispatcherProvider = DefaultDispatcherProvider(),
     private val voiceControllerFactory: ((Context, VoiceControllerCallbacks) -> VoiceInputController)? = null,
-    private val ttsEngineFactory: ((Context, TextToSpeechCallbacks) -> TextToSpeechEngine)? = null
+    private val ttsEngineFactory: ((Context, TextToSpeechCallbacks) -> TextToSpeechEngine)? = null,
+    private val familyMemberRepository: FamilyMemberRepository? = null
 ) : ViewModel() {
 
     private val _selectedLanguage = MutableStateFlow("English")
