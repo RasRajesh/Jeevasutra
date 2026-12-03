@@ -8,8 +8,10 @@ import com.example.abhayhealth.data.remote.FirestoreHealthRepository
 import com.example.abhayhealth.domain.model.AuthState
 import com.example.abhayhealth.domain.model.FamilyMember
 import com.example.abhayhealth.domain.model.FamilyRelation
+import com.example.abhayhealth.domain.model.PatientProfile
 import com.example.abhayhealth.domain.repository.AuthRepository
 import com.example.abhayhealth.domain.repository.FamilyMemberRepository
+import com.example.abhayhealth.domain.repository.PatientProfileRepository
 import com.example.abhayhealth.feature.medicines.MedicationDao
 import com.example.abhayhealth.feature.medicines.PrescriptionMedicationEntity
 import com.example.abhayhealth.feature.vitals.VitalReadingEntity
@@ -66,6 +68,7 @@ class FamilyHealthcareViewModel(
     private val medicationDao: MedicationDao?,
     private val vitalReadingRepository: VitalReadingRepository?,
     private val firestoreHealthRepository: FirestoreHealthRepository?,
+    private val patientProfileRepository: PatientProfileRepository? = null,
     private val dispatcherProvider: DispatcherProvider = DefaultDispatcherProvider()
 ) : ViewModel() {
 
@@ -229,6 +232,17 @@ class FamilyHealthcareViewModel(
 
             withContext(dispatcherProvider.io) {
                 familyMemberRepository.saveFamilyMember(newMember)
+                val familyProfile = PatientProfile(
+                    accountUid = newMember.effectiveAccountUid,
+                    fullName = newMember.fullName,
+                    gender = newMember.gender,
+                    dateOfBirth = newMember.dateOfBirthOrAge,
+                    bloodGroup = newMember.bloodGroup,
+                    allergies = newMember.allergies,
+                    healthConditions = newMember.chronicConditions,
+                    emergencyContactPhone = newMember.emergencyContactPhone
+                )
+                patientProfileRepository?.saveProfile(familyProfile)
             }
 
             closeAddEditDialog()

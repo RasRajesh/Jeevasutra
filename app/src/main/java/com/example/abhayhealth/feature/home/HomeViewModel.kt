@@ -22,6 +22,7 @@ import com.example.abhayhealth.feature.records.MedicalRecord
 import com.example.abhayhealth.feature.records.MedicalRecordRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -135,6 +136,26 @@ class HomeViewModel(
         familyMemberRepository?.switchActiveMember(memberId)
     }
 
+    private val effectiveUidFlow: Flow<String?> = combine(
+        authRepository?.authState ?: MutableStateFlow(AuthState.Initial),
+        familyMemberRepository?.activeMemberId ?: MutableStateFlow(FamilyMember.PRIMARY_MEMBER_ID)
+    ) { state, activeId ->
+        val primaryUid = if (state is AuthState.Authenticated) state.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
+        if (primaryUid.isNullOrBlank()) null
+        else if (activeId == FamilyMember.PRIMARY_MEMBER_ID || activeId.isBlank() || familyMemberRepository == null) primaryUid
+        else "${primaryUid}_fm_${activeId}"
+    }
+
+    private suspend fun getEffectiveAccountUid(): String? {
+        val primaryUid = authRepository?.currentUser?.uid?.ifBlank { null } ?: return null
+        return if (familyMemberRepository != null) {
+            val activeMember = familyMemberRepository.getActiveMember(primaryUid).firstOrNull()
+            activeMember?.effectiveAccountUid ?: primaryUid
+        } else {
+            primaryUid
+        }
+    }
+
     init {
         observeProfile()
         observeAiStateAndData()
@@ -145,10 +166,8 @@ class HomeViewModel(
 
     private fun observeMedications() {
         viewModelScope.launch(dispatcherProvider.main) {
-            val authFlow = authRepository?.authState ?: MutableStateFlow(AuthState.Initial)
-            authFlow.collectLatest { state ->
-                val uid = if (state is AuthState.Authenticated) state.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
-                if (uid == null) {
+            effectiveUidFlow.collectLatest { uid ->
+                if (uid.isNullOrBlank()) {
                     _todayMedications.value = emptyList()
                     return@collectLatest
                 }
@@ -161,7 +180,7 @@ class HomeViewModel(
 
     fun toggleMedicationTaken(id: String) {
         viewModelScope.launch(dispatcherProvider.main) {
-            val uid = authRepository?.currentUser?.uid?.ifBlank { null } ?: return@launch
+            val uid = getEffectiveAccountUid() ?: return@launch
             val updated = withContext(dispatcherProvider.io) {
                 medicationDao?.toggleDoseTaken(id, uid)
                 medicationDao?.getMedicationByIdSync(id, uid)
@@ -174,7 +193,7 @@ class HomeViewModel(
 
     fun updateMedicationTime(id: String, newTimeSlot: String) {
         viewModelScope.launch(dispatcherProvider.main) {
-            val uid = authRepository?.currentUser?.uid?.ifBlank { null } ?: return@launch
+            val uid = getEffectiveAccountUid() ?: return@launch
             val updated = withContext(dispatcherProvider.io) {
                 medicationDao?.updateMedicationTime(id, uid, newTimeSlot.trim())
                 medicationDao?.getMedicationByIdSync(id, uid)
@@ -187,10 +206,8 @@ class HomeViewModel(
 
     private fun observeExtractedData() {
         viewModelScope.launch(dispatcherProvider.main) {
-            val authFlow = authRepository?.authState ?: MutableStateFlow(AuthState.Initial)
-            authFlow.collectLatest { state ->
-                val uid = if (state is AuthState.Authenticated) state.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
-                if (uid == null) {
+            effectiveUidFlow.collectLatest { uid ->
+                if (uid.isNullOrBlank()) {
                     _extractedInfos.value = emptyList()
                     _extractedBiomarkers.value = emptyList()
                     return@collectLatest
@@ -208,10 +225,8 @@ class HomeViewModel(
 
     private fun observeProfile() {
         viewModelScope.launch(dispatcherProvider.main) {
-            val authFlow = authRepository?.authState ?: MutableStateFlow(AuthState.Initial)
-            authFlow.collectLatest { state ->
-                val uid = if (state is AuthState.Authenticated) state.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
-                if (uid == null) {
+            effectiveUidFlow.collectLatest { uid ->
+                if (uid.isNullOrBlank()) {
                     _patientProfile.value = null
                     return@collectLatest
                 }
@@ -221,8 +236,13 @@ class HomeViewModel(
                     if (!resolvedName.isNullOrBlank()) {
                         _patientName.value = resolvedName
                     } else {
-                        val prefName = userPreferencesRepository.patientName.firstOrNull()?.ifBlank { null }
-                        _patientName.value = prefName ?: "Patient"
+                        val activeMember = activeFamilyMember.value
+                        if (activeMember != null && !activeMember.isPrimary) {
+                            _patientName.value = activeMember.fullName
+                        } else {
+                            val prefName = userPreferencesRepository.patientName.firstOrNull()?.ifBlank { null }
+                            _patientName.value = prefName ?: "Patient"
+                        }
                     }
                 }
             }
@@ -231,10 +251,8 @@ class HomeViewModel(
 
     private fun observeVitalReadings() {
         viewModelScope.launch(dispatcherProvider.main) {
-            val authFlow = authRepository?.authState ?: MutableStateFlow(AuthState.Initial)
-            authFlow.collectLatest { state ->
-                val uid = if (state is AuthState.Authenticated) state.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
-                if (uid == null) {
+            effectiveUidFlow.collectLatest { uid ->
+                if (uid.isNullOrBlank()) {
                     _vitalReadings.value = emptyList()
                     return@collectLatest
                 }
@@ -249,9 +267,8 @@ class HomeViewModel(
         viewModelScope.launch(dispatcherProvider.main) {
             combine(
                 userPreferencesRepository.isAiSummaryEnabled,
-                authRepository?.authState ?: MutableStateFlow(AuthState.Initial)
-            ) { enabled, authState ->
-                val uid = if (authState is AuthState.Authenticated) authState.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
+                effectiveUidFlow
+            ) { enabled, uid ->
                 Pair(enabled, uid)
             }.collectLatest { (enabled, uid) ->
                 _aiSummaryState.value = _aiSummaryState.value.copy(isEnabled = enabled)
@@ -850,7 +867,7 @@ class HomeViewModel(
         glucoseMgDl: Double? = null
     ) {
         viewModelScope.launch(dispatcherProvider.io) {
-            val uid = authRepository?.currentUser?.uid?.ifBlank { null } ?: return@launch
+            val uid = getEffectiveAccountUid() ?: return@launch
             val reading = VitalReadingEntity(
                 accountUid = uid,
                 type = type.name,
@@ -881,7 +898,7 @@ class HomeViewModel(
         glucoseMgDl: Double? = null
     ) {
         viewModelScope.launch(dispatcherProvider.io) {
-            val uid = authRepository?.currentUser?.uid?.ifBlank { null } ?: return@launch
+            val uid = getEffectiveAccountUid() ?: return@launch
             val reading = VitalReadingEntity(
                 accountUid = uid,
                 type = type,
