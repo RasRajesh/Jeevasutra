@@ -50,7 +50,7 @@ import java.util.Locale
 import java.util.UUID
 
 private const val TAG = "AiAssistantViewModel"
-private const val GEMINI_MODEL_NAME = "gemini-3.8-flash"
+private const val GEMINI_MODEL_NAME = "gemini-1.5-flash"
 private const val AI_TIMEOUT_MS = 60_000L
 private const val WAVEFORM_SAMPLE_COUNT = 28
 
