@@ -213,6 +213,12 @@ fun AiAssistantScreen(
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (!isVoiceChatOpen) {
+            requestMicAndRun("voice_chat")
+        }
+    }
+
     // Scroll to bottom on new message
     LaunchedEffect(chatMessages.size, isProcessing) {
         if (chatMessages.isNotEmpty()) {
