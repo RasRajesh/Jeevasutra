@@ -127,8 +127,8 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
 
-    // Hardware-backed Biometric Prompt - Unused (commented for APK size optimization)
-    // implementation(libs.biometric)
+    // Hardware-backed Biometric Prompt
+    implementation(libs.biometric)
 
     // CameraX dependencies commented out (AISHA face scan removed)
     // implementation(libs.camerax.core)
