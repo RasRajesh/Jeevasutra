@@ -20,7 +20,6 @@ import com.example.abhayhealth.domain.model.AuthState
 import com.example.abhayhealth.feature.assistant.AiAssistantViewModel
 import com.example.abhayhealth.feature.auth.AuthViewModel
 import com.example.abhayhealth.feature.auth.EnterPhoneScreen
-import com.example.abhayhealth.feature.family.FamilyHealthcareViewModel
 import com.example.abhayhealth.feature.home.HomeViewModel
 import com.example.abhayhealth.feature.main.MainScreen
 import com.example.abhayhealth.feature.me.MeViewModel
@@ -55,7 +54,6 @@ fun AbhayHealthNavHost(
     pinSetupViewModel: PinSetupViewModel,
     pinLoginViewModel: PinLoginViewModel,
     modifier: Modifier = Modifier,
-    familyHealthcareViewModel: FamilyHealthcareViewModel? = null,
     aiAssistantViewModel: AiAssistantViewModel? = null,
     syncStatus: CloudSyncStatus = CloudSyncStatus.ONLINE_SYNCED,
     navController: NavHostController = rememberNavController()
@@ -231,7 +229,6 @@ fun AbhayHealthNavHost(
                 trendsViewModel = trendsViewModel,
                 medicinesViewModel = medicinesViewModel,
                 meViewModel = meViewModel,
-                familyHealthcareViewModel = familyHealthcareViewModel,
                 aiAssistantViewModel = aiAssistantViewModel,
                 syncStatus = syncStatus,
                 onEditProfileClick = {
