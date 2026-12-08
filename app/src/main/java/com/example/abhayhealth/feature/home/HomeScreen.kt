@@ -133,6 +133,7 @@ fun HomeScreen(
     val extractedBiomarkers by viewModel.extractedBiomarkers.collectAsState()
     val todayMedications by viewModel.todayMedications.collectAsState()
     var selectedBiomarkerModal by remember { mutableStateOf<SelectedBiomarkerModal?>(null) }
+    var selectedMedicationForPopup by remember { mutableStateOf<PrescriptionMedicationEntity?>(null) }
 
     val greetingText = if (!patientName.isNullOrBlank()) {
         stringResource(id = R.string.home_greeting_user, patientName!!)
@@ -398,12 +399,34 @@ fun HomeScreen(
                 // Daily Medication Dose Timeline Visualization
                 MedicationDailyTimelineGraph(
                     medications = todayMedications,
-                    onToggleTaken = { id -> viewModel.toggleMedicationTaken(id) }
+                    onToggleTaken = { id ->
+                        val med = todayMedications.find { it.id == id }
+                        if (med != null) {
+                            selectedMedicationForPopup = med
+                        } else {
+                            viewModel.toggleMedicationTaken(id)
+                        }
+                    }
                 )
-
-
             }
         }
+    }
+
+    if (selectedMedicationForPopup != null) {
+        TrendyMedicationReminderPopup(
+            medication = selectedMedicationForPopup!!,
+            onDismissRequest = { selectedMedicationForPopup = null },
+            onMarkTaken = { id ->
+                if (!selectedMedicationForPopup!!.isTaken) {
+                    viewModel.toggleMedicationTaken(id)
+                }
+            },
+            onMarkNotTaken = { id ->
+                if (selectedMedicationForPopup!!.isTaken) {
+                    viewModel.toggleMedicationTaken(id)
+                }
+            }
+        )
     }
 
     // Interactive AI Dialogs
