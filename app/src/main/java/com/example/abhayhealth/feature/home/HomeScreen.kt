@@ -103,6 +103,7 @@ import com.example.abhayhealth.feature.medicines.MedicationAdvisoryHelper
 import com.example.abhayhealth.feature.medicines.MedicationDailyTimelineGraph
 import com.example.abhayhealth.feature.records.ExtractedMedicalInfo
 import com.example.abhayhealth.feature.vitals.AddVitalReadingDialog
+import com.example.abhayhealth.feature.vitals.CameraHeartRateScannerDialog
 import com.example.abhayhealth.feature.vitals.HealthTrendsChartCard
 import com.example.abhayhealth.feature.vitals.VitalType
 import com.example.abhayhealth.feature.vitals.FingerprintVitalsScannerDialog
@@ -132,6 +133,7 @@ fun HomeScreen(
     val todayMedications by viewModel.todayMedications.collectAsState()
     var selectedBiomarkerModal by remember { mutableStateOf<SelectedBiomarkerModal?>(null) }
     var selectedMedicationForPopup by remember { mutableStateOf<PrescriptionMedicationEntity?>(null) }
+    var showCameraPulseScanner by remember { mutableStateOf(false) }
 
     val greetingText = if (!patientName.isNullOrBlank()) {
         stringResource(id = R.string.home_greeting_user, patientName!!)
@@ -265,14 +267,18 @@ fun HomeScreen(
                     viewModel.showAddVitalDialog(true)
                 },
                 onMetricClick = { name, bio ->
-                    val displayVal = when (name.lowercase()) {
-                        "blood pressure" -> latestBp
-                        "blood sugar" -> latestSugar
-                        "heart rate" -> latestHr
-                        "spo2" -> latestSpo2
-                        else -> bio?.let { "${it.value} ${it.unit}".trim() }
+                    if (name.contains("heart", ignoreCase = true) || name.contains("pulse", ignoreCase = true)) {
+                        showCameraPulseScanner = true
+                    } else {
+                        val displayVal = when (name.lowercase()) {
+                            "blood pressure" -> latestBp
+                            "blood sugar" -> latestSugar
+                            "heart rate" -> latestHr
+                            "spo2" -> latestSpo2
+                            else -> bio?.let { "${it.value} ${it.unit}".trim() }
+                        }
+                        selectedBiomarkerModal = SelectedBiomarkerModal(name, bio, displayVal)
                     }
-                    selectedBiomarkerModal = SelectedBiomarkerModal(name, bio, displayVal)
                 }
             )
         }
@@ -410,6 +416,25 @@ fun HomeScreen(
                 if (selectedMedicationForPopup!!.isTaken) {
                     viewModel.toggleMedicationTaken(id)
                 }
+            }
+        )
+    }
+
+    if (showCameraPulseScanner) {
+        CameraHeartRateScannerDialog(
+            onDismissRequest = { showCameraPulseScanner = false },
+            onHeartRateScanned = { bpm ->
+                viewModel.addVitalReading(
+                    type = "HEART_RATE",
+                    systolic = bpm,
+                    diastolic = null,
+                    weightKg = null,
+                    notes = "Camera Optical PPG Pulse Scan"
+                )
+            },
+            onSwitchToExternalDevice = {
+                showCameraPulseScanner = false
+                viewModel.showAddVitalDialog(true)
             }
         )
     }
