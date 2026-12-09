@@ -335,14 +335,64 @@ fun AiVoiceChatContent(
                         .testTag("voice_chat_status_text")
                 )
 
-                if (!errorMessage.isNullOrBlank() && voiceState != VoiceChatState.ERROR) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFFDE68A),
-                        textAlign = TextAlign.Center
-                    )
+                if (!errorMessage.isNullOrBlank() || voiceState == VoiceChatState.ERROR) {
+                    val displayErr = errorMessage.takeIf { !it.isNullOrBlank() }
+                        ?: if (isTelugu) "AI సేవకు కనెక్ట్ చేయలేకపోయాము." else "Unable to connect to AI assistant."
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFF7F1D1D).copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth(0.9f)
+                            .padding(horizontal = 8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = displayErr,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFFECDD3),
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    onClick = onToggleMic,
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFF14B8A6)
+                                ) {
+                                    Text(
+                                        text = if (isTelugu) "మళ్లీ ప్రయత్నించండి" else "Retry Connection",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                                if (onDismiss != null) {
+                                    Surface(
+                                        onClick = onDismiss,
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color.White.copy(alpha = 0.15f)
+                                    ) {
+                                        Text(
+                                            text = if (isTelugu) "టెక్స్ట్ టైప్ చేయండి" else "Use Text Input",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 AnimatedVisibility(

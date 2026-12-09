@@ -50,7 +50,7 @@ import java.util.Locale
 import java.util.UUID
 
 private const val TAG = "AiAssistantViewModel"
-private const val GEMINI_MODEL_NAME = "gemini-1.5-flash"
+private const val GEMINI_MODEL_NAME = "gemini-2.5-flash"
 private const val AI_TIMEOUT_MS = 60_000L
 private const val WAVEFORM_SAMPLE_COUNT = 28
 
@@ -1355,11 +1355,7 @@ class AiAssistantViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Firebase AI stream failed", e)
-                val errMsg = e.localizedMessage ?: if (isTe) {
-                    "AI సేవను చేరుకోలేకపోయాము. దయచేసి మళ్లీ ప్రయత్నించండి."
-                } else {
-                    "Unable to reach AI assistant. Please check your connection and try again."
-                }
+                val errMsg = sanitizeAiError(e, isTe)
                 _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
                 _aiError.value = errMsg
                 if (fromVoiceChat) {
@@ -1524,11 +1520,7 @@ class AiAssistantViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Gemini multimodal audio failed", e)
                 _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
-                val errMsg = e.localizedMessage ?: if (isTe) {
-                    "వాయిస్ సందేశాన్ని ప్రాసెస్ చేయలేకపోయాము."
-                } else {
-                    "Failed to process voice message. Please try again."
-                }
+                val errMsg = sanitizeAiError(e, isTe)
                 _aiError.value = errMsg
                 if (fromVoiceChat) {
                     _voiceErrorMessage.value = errMsg
@@ -1536,6 +1528,50 @@ class AiAssistantViewModel(
                 }
             } finally {
                 _isProcessing.value = false
+            }
+        }
+    }
+
+    private fun sanitizeAiError(e: Throwable, isTelugu: Boolean): String {
+        Log.e(TAG, "AI processing exception: ${e.message}", e)
+        val msg = e.message.orEmpty()
+        return when {
+            msg.contains("retired", ignoreCase = true) ||
+            msg.contains("discontinued", ignoreCase = true) ||
+            msg.contains("deprecated", ignoreCase = true) ||
+            msg.contains("not found", ignoreCase = true) -> {
+                if (isTelugu) {
+                    "AI సేవ ప్రస్తుతం నవీకరించబడుతోంది. దయచేసి కాసేపటి తర్వాత మళ్లీ ప్రయత్నించండి."
+                } else {
+                    "AI Assistant is temporarily updating. Please try again in a moment."
+                }
+            }
+            msg.contains("network", ignoreCase = true) ||
+            msg.contains("unable to resolve", ignoreCase = true) ||
+            msg.contains("connect", ignoreCase = true) ||
+            msg.contains("offline", ignoreCase = true) -> {
+                if (isTelugu) {
+                    "ఇంటర్నెట్ కనెక్షన్ అందుబాటులో లేదు. దయచేసి మీ నెట్‌వర్క్ తనిఖీ చేయండి."
+                } else {
+                    "Unable to connect to internet. Please check your network connection."
+                }
+            }
+            msg.contains("quota", ignoreCase = true) ||
+            msg.contains("limit", ignoreCase = true) ||
+            msg.contains("rate", ignoreCase = true) ||
+            msg.contains("429", ignoreCase = true) -> {
+                if (isTelugu) {
+                    "గరిష్ట పరిమితికి చేరుకున్నారు. దయచేసి కొన్ని నిమిషాల తర్వాత ప్రయత్నించండి."
+                } else {
+                    "Usage limit reached. Please try again in a few minutes."
+                }
+            }
+            else -> {
+                if (isTelugu) {
+                    "AI సేవను చేరుకోలేకపోయాము. దయచేసి మళ్లీ ప్రయత్నించండి."
+                } else {
+                    "AI Assistant is temporarily unavailable. Please try again."
+                }
             }
         }
     }
