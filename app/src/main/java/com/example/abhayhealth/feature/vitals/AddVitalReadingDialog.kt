@@ -1,5 +1,6 @@
 package com.example.abhayhealth.feature.vitals
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,14 +10,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bloodtype
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -25,20 +29,28 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.abhayhealth.R
 
+/**
+ * Accurately validated Clinical Vital Reading Dialog.
+ * Enforces standard medical limits and provides real-time clinical classification.
+ */
 @Composable
 fun AddVitalReadingDialog(
     initialMetric: VitalType,
@@ -57,8 +69,43 @@ fun AddVitalReadingDialog(
     var diastolicInput by remember { mutableStateOf("") }
     var glucoseInput by remember { mutableStateOf("") }
     var weightInput by remember { mutableStateOf("") }
+    var selectedContextTag by remember { mutableStateOf("Fasting") }
     var notesInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val sys = systolicInput.toDoubleOrNull()
+    val dia = diastolicInput.toDoubleOrNull()
+    val glucose = glucoseInput.toDoubleOrNull()
+
+    // Live Clinical Status Badge Calculation
+    val (statusLabel, statusColor) = remember(selectedType, sys, dia, glucose, selectedContextTag) {
+        when (selectedType) {
+            VitalType.BLOOD_PRESSURE -> {
+                if (sys != null && dia != null) {
+                    when {
+                        sys < 120 && dia < 80 -> Pair("✓ Optimal Blood Pressure (සාధారణం)", Color(0xFF10B981))
+                        sys in 120.0..129.0 && dia < 80 -> Pair("⚠️ Elevated Blood Pressure", Color(0xFFF59E0B))
+                        sys in 130.0..139.0 || dia in 80.0..89.0 -> Pair("⚠️ Stage 1 Hypertension (జాగ్రత్త)", Color(0xFFF97316))
+                        sys >= 140 || dia >= 90 -> Pair("🚨 Stage 2 Hypertension (డాక్టర్‌ను సంప్రదించండి)", Color(0xFFEF4444))
+                        else -> Pair("Check BP Reading", Color.Gray)
+                    }
+                } else Pair("Enter Systolic & Diastolic mmHg", Color.Gray)
+            }
+            VitalType.BLOOD_GLUCOSE -> {
+                if (glucose != null) {
+                    val isFasting = selectedContextTag.contains("Fasting", ignoreCase = true)
+                    when {
+                        isFasting && glucose in 70.0..99.0 -> Pair("✓ Normal Fasting Glucose (సాధారణం)", Color(0xFF10B981))
+                        !isFasting && glucose in 70.0..139.0 -> Pair("✓ Normal Post-Meal Glucose (సాధారణం)", Color(0xFF10B981))
+                        glucose in 100.0..125.0 -> Pair("⚠️ Pre-diabetes Range (జాగ్రత్త)", Color(0xFFF59E0B))
+                        glucose >= 126 -> Pair("🚨 Elevated Glucose Level (డాక్టర్‌ను సంప్రదించండి)", Color(0xFFEF4444))
+                        else -> Pair("Check Glucose Level", Color.Gray)
+                    }
+                } else Pair("Enter Blood Glucose mg/dL", Color.Gray)
+            }
+            VitalType.WEIGHT -> Pair("Enter Weight in Kilograms (kg)", Color.Gray)
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -76,6 +123,7 @@ fun AddVitalReadingDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
+                // Metric Category Chips
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -90,18 +138,13 @@ fun AddVitalReadingDialog(
                         },
                         label = { Text(stringResource(id = R.string.vitals_metric_bp)) },
                         leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Favorite,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(imageVector = Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                             selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier.testTag("dialog_chip_bp")
+                        )
                     )
 
                     FilterChip(
@@ -112,18 +155,13 @@ fun AddVitalReadingDialog(
                         },
                         label = { Text(stringResource(id = R.string.vitals_metric_glucose)) },
                         leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Bloodtype,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(imageVector = Icons.Default.Bloodtype, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                             selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier.testTag("dialog_chip_glucose")
+                        )
                     )
 
                     FilterChip(
@@ -134,22 +172,36 @@ fun AddVitalReadingDialog(
                         },
                         label = { Text(stringResource(id = R.string.vitals_metric_weight)) },
                         leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.FitnessCenter,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(imageVector = Icons.Default.FitnessCenter, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                             selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier.testTag("dialog_chip_weight")
+                        )
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Live Clinical Badge Indicator
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = statusColor.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(imageVector = Icons.Default.Info, contentDescription = null, tint = statusColor, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = statusLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = statusColor)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 when (selectedType) {
                     VitalType.BLOOD_PRESSURE -> {
@@ -159,16 +211,14 @@ fun AddVitalReadingDialog(
                                 systolicInput = it
                                 errorMessage = null
                             },
-                            label = { Text(stringResource(id = R.string.vitals_dialog_systolic)) },
+                            label = { Text("${stringResource(id = R.string.vitals_dialog_systolic)} (60–260 mmHg)") },
                             placeholder = { Text("e.g. 120") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_systolic")
+                            modifier = Modifier.fillMaxWidth()
                         )
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         OutlinedTextField(
                             value = diastolicInput,
@@ -176,29 +226,46 @@ fun AddVitalReadingDialog(
                                 diastolicInput = it
                                 errorMessage = null
                             },
-                            label = { Text(stringResource(id = R.string.vitals_dialog_diastolic)) },
+                            label = { Text("${stringResource(id = R.string.vitals_dialog_diastolic)} (40–180 mmHg)") },
                             placeholder = { Text("e.g. 80") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_diastolic")
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                     VitalType.BLOOD_GLUCOSE -> {
+                        Text(
+                            text = "Testing Context / సమయం:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("Fasting (పరిగడుపున)", "Post-Meal (భోజనం తర్వాత)", "Random (సాధారణ)", "Bedtime (పడుకునే ముందు)").forEach { tag ->
+                                FilterChip(
+                                    selected = selectedContextTag == tag,
+                                    onClick = { selectedContextTag = tag },
+                                    label = { Text(tag, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
                         OutlinedTextField(
                             value = glucoseInput,
                             onValueChange = {
                                 glucoseInput = it
                                 errorMessage = null
                             },
-                            label = { Text(stringResource(id = R.string.vitals_dialog_glucose)) },
-                            placeholder = { Text("e.g. 96") },
+                            label = { Text("${stringResource(id = R.string.vitals_dialog_glucose)} (30–600 mg/dL)") },
+                            placeholder = { Text("e.g. 98") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_glucose")
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                     VitalType.WEIGHT -> {
@@ -208,27 +275,23 @@ fun AddVitalReadingDialog(
                                 weightInput = it
                                 errorMessage = null
                             },
-                            label = { Text(stringResource(id = R.string.vitals_dialog_weight)) },
-                            placeholder = { Text("e.g. 70.5") },
+                            label = { Text("${stringResource(id = R.string.vitals_dialog_weight)} (10–300 kg)") },
+                            placeholder = { Text("e.g. 68.5") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_weight")
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
                     value = notesInput,
                     onValueChange = { notesInput = it },
                     label = { Text(stringResource(id = R.string.vitals_dialog_notes)) },
-                    placeholder = { Text("e.g. Fasting / Post-meal / Morning") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_vital_notes")
+                    placeholder = { Text("e.g. Morning reading / Regular check") },
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 if (errorMessage != null) {
@@ -247,38 +310,38 @@ fun AddVitalReadingDialog(
                 onClick = {
                     when (selectedType) {
                         VitalType.BLOOD_PRESSURE -> {
-                            val sys = systolicInput.toDoubleOrNull()
-                            val dia = diastolicInput.toDoubleOrNull()
-                            if (sys == null || sys !in 50.0..300.0) {
-                                errorMessage = "Please enter a valid systolic pressure (50–300 mmHg)."
+                            val sysVal = systolicInput.toDoubleOrNull()
+                            val diaVal = diastolicInput.toDoubleOrNull()
+                            if (sysVal == null || sysVal !in 60.0..260.0) {
+                                errorMessage = "Please enter a valid systolic pressure (60–260 mmHg)."
                                 return@Button
                             }
-                            if (dia == null || dia !in 30.0..200.0) {
-                                errorMessage = "Please enter a valid diastolic pressure (30–200 mmHg)."
+                            if (diaVal == null || diaVal !in 40.0..180.0) {
+                                errorMessage = "Please enter a valid diastolic pressure (40–180 mmHg)."
                                 return@Button
                             }
-                            onSaveReading(selectedType, sys, dia, null, null, notesInput.trim())
+                            onSaveReading(selectedType, sysVal, diaVal, null, null, notesInput.trim().ifBlank { "BP Check" })
                         }
                         VitalType.BLOOD_GLUCOSE -> {
-                            val glucose = glucoseInput.toDoubleOrNull()
-                            if (glucose == null || glucose !in 20.0..800.0) {
-                                errorMessage = "Please enter a valid glucose level (20–800 mg/dL)."
+                            val gVal = glucoseInput.toDoubleOrNull()
+                            if (gVal == null || gVal !in 30.0..600.0) {
+                                errorMessage = "Please enter a valid blood glucose (30–600 mg/dL)."
                                 return@Button
                             }
-                            onSaveReading(selectedType, null, null, null, glucose, notesInput.trim())
+                            val combinedNotes = "$selectedContextTag ${notesInput.trim()}".trim()
+                            onSaveReading(selectedType, null, null, null, gVal, combinedNotes)
                         }
                         VitalType.WEIGHT -> {
-                            val w = weightInput.toDoubleOrNull()
-                            if (w == null || w !in 15.0..400.0) {
-                                errorMessage = "Please enter a valid weight (15–400 kg)."
+                            val wVal = weightInput.toDoubleOrNull()
+                            if (wVal == null || wVal !in 10.0..300.0) {
+                                errorMessage = "Please enter a valid weight (10–300 kg)."
                                 return@Button
                             }
-                            onSaveReading(selectedType, null, null, w, null, notesInput.trim())
+                            onSaveReading(selectedType, null, null, wVal, null, notesInput.trim().ifBlank { "Weight Check" })
                         }
                     }
                 },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.testTag("btn_save_vital")
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Text(stringResource(id = R.string.vitals_dialog_save))
             }
@@ -286,8 +349,7 @@ fun AddVitalReadingDialog(
         dismissButton = {
             OutlinedButton(
                 onClick = onDismissRequest,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.testTag("btn_cancel_vital")
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Text(stringResource(id = R.string.vitals_dialog_cancel))
             }
