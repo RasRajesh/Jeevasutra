@@ -60,6 +60,7 @@ fun MainScreen(
     onRecordReviewClick: (Long) -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDoctorVisitPack: (() -> Unit)? = null,
     aiAssistantViewModel: AiAssistantViewModel? = null,
     syncStatus: CloudSyncStatus = CloudSyncStatus.ONLINE_SYNCED,
     navController: NavHostController = rememberNavController()
@@ -183,6 +184,9 @@ fun MainScreen(
                                 launchSingleTop = true
                                 restoreState = true
                             }
+                        },
+                        onOpenDoctorVisitPack = {
+                            onOpenDoctorVisitPack?.invoke()
                         }
                     )
                 }

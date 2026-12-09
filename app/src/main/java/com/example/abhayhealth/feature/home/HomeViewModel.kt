@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.abhayhealth.core.common.DefaultDispatcherProvider
 import com.example.abhayhealth.core.common.DispatcherProvider
 import com.example.abhayhealth.data.remote.FirestoreHealthRepository
+import com.example.abhayhealth.domain.model.FamilyMember
+import com.example.abhayhealth.domain.repository.FamilyMemberRepository
 import com.example.abhayhealth.domain.model.AuthState
 import com.example.abhayhealth.domain.model.BiomarkerStatus
 import com.example.abhayhealth.domain.model.ParsedMedicalResult
@@ -48,7 +50,8 @@ class HomeViewModel(
     private val patientProfileRepository: PatientProfileRepository? = null,
     private val vitalReadingRepository: VitalReadingRepository? = null,
     private val dispatcherProvider: DispatcherProvider = DefaultDispatcherProvider(),
-    private val firestoreHealthRepository: FirestoreHealthRepository? = null
+    private val firestoreHealthRepository: FirestoreHealthRepository? = null,
+    private val familyMemberRepository: FamilyMemberRepository? = null
 ) : ViewModel() {
 
     private val _patientProfile = MutableStateFlow<PatientProfile?>(null)
@@ -109,12 +112,26 @@ class HomeViewModel(
 
     private var synthesisJob: Job? = null
 
-    private val effectiveUidFlow: Flow<String?> = (authRepository?.authState ?: MutableStateFlow(AuthState.Initial)).map { state ->
-        if (state is AuthState.Authenticated) state.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
+    private val activeMemberIdFlow: Flow<String> = familyMemberRepository?.activeMemberId ?: MutableStateFlow(FamilyMember.PRIMARY_MEMBER_ID)
+
+    private val effectiveUidFlow: Flow<String?> = combine(
+        authRepository?.authState ?: MutableStateFlow(AuthState.Initial),
+        activeMemberIdFlow
+    ) { state, activeId ->
+        val primaryUid = if (state is AuthState.Authenticated) state.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
+        if (primaryUid.isNullOrBlank()) null
+        else if (activeId == FamilyMember.PRIMARY_MEMBER_ID || familyMemberRepository == null) primaryUid
+        else "${primaryUid}_fm_${activeId}"
     }
 
     private suspend fun getEffectiveAccountUid(): String? {
-        return authRepository?.currentUser?.uid?.ifBlank { null }
+        val primaryUid = authRepository?.currentUser?.uid?.ifBlank { null } ?: return null
+        return if (familyMemberRepository != null) {
+            val activeMember = familyMemberRepository.getActiveMember(primaryUid).firstOrNull()
+            activeMember?.effectiveAccountUid ?: primaryUid
+        } else {
+            primaryUid
+        }
     }
 
     init {

@@ -15,6 +15,7 @@ object NavRoutes {
     const val PIN_LOGIN = "pin_login"
     const val CHANGE_PIN = "change_pin"
     const val EXTRACTION_REVIEW = "extraction_review/{recordId}"
+    const val DOCTOR_VISIT_PACK = "doctor_visit_pack"
     const val MAIN = "main"
 
     fun extractionReview(recordId: Long) = "extraction_review/$recordId"
