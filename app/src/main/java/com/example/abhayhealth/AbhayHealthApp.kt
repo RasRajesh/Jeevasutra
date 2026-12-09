@@ -20,6 +20,7 @@ import com.example.abhayhealth.core.designsystem.theme.AbhayHealthTheme
 import com.example.abhayhealth.core.navigation.AbhayHealthNavHost
 import com.example.abhayhealth.core.storage.datastore.UserPreferences
 import com.example.abhayhealth.data.remote.FirestoreHealthRepository
+import com.example.abhayhealth.data.repository.FamilyMemberRepositoryImpl
 import com.example.abhayhealth.data.repository.FirebaseAuthRepository
 import com.example.abhayhealth.data.repository.PatientProfileRepositoryImpl
 import com.example.abhayhealth.data.repository.UserPreferencesRepositoryImpl
@@ -31,6 +32,7 @@ import com.example.abhayhealth.feature.assistant.AiAssistantViewModel
 import com.example.abhayhealth.feature.auth.AuthViewModel
 import com.example.abhayhealth.feature.auth.EnterPhoneScreen
 import com.example.abhayhealth.feature.auth.VerifyOtpScreen
+import com.example.abhayhealth.feature.doctorpack.DoctorVisitPackViewModel
 import com.example.abhayhealth.feature.home.HomeViewModel
 import com.example.abhayhealth.feature.me.MeViewModel
 import com.example.abhayhealth.feature.medicines.MedicinesViewModel
@@ -133,6 +135,9 @@ fun AbhayHealthApp(
                         }
                         val patientProfileRepository = remember(appContext) {
                             PatientProfileRepositoryImpl(appContext)
+                        }
+                        val familyMemberRepository = remember(appContext) {
+                            FamilyMemberRepositoryImpl(appContext)
                         }
                         val medicalRecordDatabase = remember(appContext) {
                             MedicalRecordDatabase.getInstance(appContext)
@@ -237,7 +242,8 @@ fun AbhayHealthApp(
                             medicalRecordDatabase,
                             patientProfileRepository,
                             vitalReadingRepository,
-                            firestoreHealthRepository
+                            firestoreHealthRepository,
+                            familyMemberRepository
                         ) {
                             HomeViewModel(
                                 userPreferencesRepository = userPreferencesRepository,
@@ -246,7 +252,8 @@ fun AbhayHealthApp(
                                 medicationDao = medicalRecordDatabase.medicationDao(),
                                 patientProfileRepository = patientProfileRepository,
                                 vitalReadingRepository = vitalReadingRepository,
-                                firestoreHealthRepository = firestoreHealthRepository
+                                firestoreHealthRepository = firestoreHealthRepository,
+                                familyMemberRepository = familyMemberRepository
                             )
                         }
                         val recordsViewModel = remember(
@@ -343,6 +350,23 @@ fun AbhayHealthApp(
                                 vitalReadingRepository = vitalReadingRepository
                             )
                         }
+                        val doctorVisitPackViewModel = remember(
+                            medicalRecordRepository,
+                            medicalRecordDatabase,
+                            vitalReadingRepository,
+                            patientProfileRepository,
+                            familyMemberRepository,
+                            authRepository
+                        ) {
+                            DoctorVisitPackViewModel(
+                                medicalRecordRepository = medicalRecordRepository,
+                                medicationDao = medicalRecordDatabase.medicationDao(),
+                                vitalReadingRepository = vitalReadingRepository,
+                                patientProfileRepository = patientProfileRepository,
+                                familyMemberRepository = familyMemberRepository,
+                                authRepository = authRepository
+                            )
+                        }
 
                         AbhayHealthNavHost(
                             splashViewModel = splashViewModel,
@@ -358,6 +382,7 @@ fun AbhayHealthApp(
                             pinSetupViewModel = pinSetupViewModel,
                             pinLoginViewModel = pinLoginViewModel,
                             aiAssistantViewModel = aiAssistantViewModel,
+                            doctorVisitPackViewModel = doctorVisitPackViewModel,
                             syncStatus = cloudSyncStatus
                         )
                     }

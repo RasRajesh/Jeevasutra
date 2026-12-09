@@ -20,6 +20,8 @@ import com.example.abhayhealth.domain.model.AuthState
 import com.example.abhayhealth.feature.assistant.AiAssistantViewModel
 import com.example.abhayhealth.feature.auth.AuthViewModel
 import com.example.abhayhealth.feature.auth.EnterPhoneScreen
+import com.example.abhayhealth.feature.doctorpack.DoctorVisitPackScreen
+import com.example.abhayhealth.feature.doctorpack.DoctorVisitPackViewModel
 import com.example.abhayhealth.feature.home.HomeViewModel
 import com.example.abhayhealth.feature.main.MainScreen
 import com.example.abhayhealth.feature.me.MeViewModel
@@ -55,6 +57,7 @@ fun AbhayHealthNavHost(
     pinLoginViewModel: PinLoginViewModel,
     modifier: Modifier = Modifier,
     aiAssistantViewModel: AiAssistantViewModel? = null,
+    doctorVisitPackViewModel: DoctorVisitPackViewModel? = null,
     syncStatus: CloudSyncStatus = CloudSyncStatus.ONLINE_SYNCED,
     navController: NavHostController = rememberNavController()
 ) {
@@ -222,6 +225,15 @@ fun AbhayHealthNavHost(
             )
         }
 
+        composable(NavRoutes.DOCTOR_VISIT_PACK) {
+            if (doctorVisitPackViewModel != null) {
+                DoctorVisitPackScreen(
+                    viewModel = doctorVisitPackViewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+        }
+
         composable(NavRoutes.MAIN) {
             MainScreen(
                 homeViewModel = homeViewModel,
@@ -237,6 +249,9 @@ fun AbhayHealthNavHost(
                 },
                 onRecordReviewClick = { recordId ->
                     navController.navigate(NavRoutes.extractionReview(recordId))
+                },
+                onOpenDoctorVisitPack = {
+                    navController.navigate(NavRoutes.DOCTOR_VISIT_PACK)
                 },
                 onSignOutClick = {
                     authViewModel.signOut()

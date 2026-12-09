@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
@@ -103,6 +104,7 @@ import com.example.abhayhealth.feature.medicines.MedicationAdvisoryHelper
 import com.example.abhayhealth.feature.medicines.MedicationDailyTimelineGraph
 import com.example.abhayhealth.feature.records.ExtractedMedicalInfo
 import com.example.abhayhealth.feature.vitals.AddVitalReadingDialog
+import com.example.abhayhealth.feature.vitals.CameraHeartRateScannerDialog
 import com.example.abhayhealth.feature.vitals.HealthTrendsChartCard
 import com.example.abhayhealth.feature.vitals.VitalType
 import com.example.abhayhealth.feature.vitals.FingerprintVitalsScannerDialog
@@ -112,7 +114,8 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     modifier: Modifier = Modifier,
     onAddRecordClick: () -> Unit = {},
-    onOpenHealthDashboard: () -> Unit = {}
+    onOpenHealthDashboard: () -> Unit = {},
+    onOpenDoctorVisitPack: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showManualAddVitalDialog by remember { mutableStateOf(false) }
@@ -132,6 +135,7 @@ fun HomeScreen(
     val todayMedications by viewModel.todayMedications.collectAsState()
     var selectedBiomarkerModal by remember { mutableStateOf<SelectedBiomarkerModal?>(null) }
     var selectedMedicationForPopup by remember { mutableStateOf<PrescriptionMedicationEntity?>(null) }
+    var showCameraPulseScanner by remember { mutableStateOf(false) }
 
     val greetingText = if (!patientName.isNullOrBlank()) {
         stringResource(id = R.string.home_greeting_user, patientName!!)
@@ -265,14 +269,18 @@ fun HomeScreen(
                     viewModel.showAddVitalDialog(true)
                 },
                 onMetricClick = { name, bio ->
-                    val displayVal = when (name.lowercase()) {
-                        "blood pressure" -> latestBp
-                        "blood sugar" -> latestSugar
-                        "heart rate" -> latestHr
-                        "spo2" -> latestSpo2
-                        else -> bio?.let { "${it.value} ${it.unit}".trim() }
+                    if (name.contains("heart", ignoreCase = true) || name.contains("pulse", ignoreCase = true)) {
+                        showCameraPulseScanner = true
+                    } else {
+                        val displayVal = when (name.lowercase()) {
+                            "blood pressure" -> latestBp
+                            "blood sugar" -> latestSugar
+                            "heart rate" -> latestHr
+                            "spo2" -> latestSpo2
+                            else -> bio?.let { "${it.value} ${it.unit}".trim() }
+                        }
+                        selectedBiomarkerModal = SelectedBiomarkerModal(name, bio, displayVal)
                     }
-                    selectedBiomarkerModal = SelectedBiomarkerModal(name, bio, displayVal)
                 }
             )
         }
@@ -346,6 +354,74 @@ fun HomeScreen(
             }
         }
 
+        // Signature Feature #1: Doctor Visit Pack Entry Card
+        item {
+            Card(
+                onClick = onOpenDoctorVisitPack,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_doctor_visit_pack_card"),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.MedicalServices,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = "Doctor Visit Pack",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Prepare & export curated medical summary for your appointment",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onOpenDoctorVisitPack,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "Prepare Pack",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
         // 4. Emergency Medical SOS & Paramedic ICE Identification Card
         item {
             EmergencyMedicalCard(patientProfile = patientProfile)
@@ -410,6 +486,25 @@ fun HomeScreen(
                 if (selectedMedicationForPopup!!.isTaken) {
                     viewModel.toggleMedicationTaken(id)
                 }
+            }
+        )
+    }
+
+    if (showCameraPulseScanner) {
+        CameraHeartRateScannerDialog(
+            onDismissRequest = { showCameraPulseScanner = false },
+            onHeartRateScanned = { bpm ->
+                viewModel.addVitalReading(
+                    type = "HEART_RATE",
+                    systolic = bpm,
+                    diastolic = null,
+                    weightKg = null,
+                    notes = "Camera Optical PPG Pulse Scan"
+                )
+            },
+            onSwitchToExternalDevice = {
+                showCameraPulseScanner = false
+                viewModel.showAddVitalDialog(true)
             }
         )
     }
