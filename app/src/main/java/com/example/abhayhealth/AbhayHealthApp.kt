@@ -21,7 +21,6 @@ import com.example.abhayhealth.core.navigation.AbhayHealthNavHost
 import com.example.abhayhealth.core.storage.datastore.UserPreferences
 import com.example.abhayhealth.data.remote.FirestoreHealthRepository
 import com.example.abhayhealth.data.repository.FirebaseAuthRepository
-import com.example.abhayhealth.data.repository.FamilyMemberRepositoryImpl
 import com.example.abhayhealth.data.repository.PatientProfileRepositoryImpl
 import com.example.abhayhealth.data.repository.UserPreferencesRepositoryImpl
 import com.example.abhayhealth.data.sync.FirestoreHealthSyncManager
@@ -29,7 +28,6 @@ import com.example.abhayhealth.domain.model.AuthState
 import com.example.abhayhealth.domain.usecase.CompleteOnboardingUseCase
 import com.example.abhayhealth.domain.usecase.GetStartupDestinationUseCase
 import com.example.abhayhealth.feature.assistant.AiAssistantViewModel
-import com.example.abhayhealth.feature.family.FamilyHealthcareViewModel
 import com.example.abhayhealth.feature.auth.AuthViewModel
 import com.example.abhayhealth.feature.auth.EnterPhoneScreen
 import com.example.abhayhealth.feature.auth.VerifyOtpScreen
@@ -136,9 +134,6 @@ fun AbhayHealthApp(
                         val patientProfileRepository = remember(appContext) {
                             PatientProfileRepositoryImpl(appContext)
                         }
-                        val familyMemberRepository = remember(appContext) {
-                            FamilyMemberRepositoryImpl(appContext)
-                        }
                         val medicalRecordDatabase = remember(appContext) {
                             MedicalRecordDatabase.getInstance(appContext)
                         }
@@ -242,8 +237,7 @@ fun AbhayHealthApp(
                             medicalRecordDatabase,
                             patientProfileRepository,
                             vitalReadingRepository,
-                            firestoreHealthRepository,
-                            familyMemberRepository
+                            firestoreHealthRepository
                         ) {
                             HomeViewModel(
                                 userPreferencesRepository = userPreferencesRepository,
@@ -252,8 +246,7 @@ fun AbhayHealthApp(
                                 medicationDao = medicalRecordDatabase.medicationDao(),
                                 patientProfileRepository = patientProfileRepository,
                                 vitalReadingRepository = vitalReadingRepository,
-                                firestoreHealthRepository = firestoreHealthRepository,
-                                familyMemberRepository = familyMemberRepository
+                                firestoreHealthRepository = firestoreHealthRepository
                             )
                         }
                         val recordsViewModel = remember(
@@ -262,8 +255,7 @@ fun AbhayHealthApp(
                             medicalRecordDatabase,
                             vitalReadingRepository,
                             patientProfileRepository,
-                            firestoreHealthRepository,
-                            familyMemberRepository
+                            firestoreHealthRepository
                         ) {
                             RecordsViewModel(
                                 medicalRecordRepository = medicalRecordRepository,
@@ -271,8 +263,7 @@ fun AbhayHealthApp(
                                 medicationDao = medicalRecordDatabase.medicationDao(),
                                 vitalReadingRepository = vitalReadingRepository,
                                 patientProfileRepository = patientProfileRepository,
-                                firestoreHealthRepository = firestoreHealthRepository,
-                                familyMemberRepository = familyMemberRepository
+                                firestoreHealthRepository = firestoreHealthRepository
                             )
                         }
                         val trendsViewModel = remember(
@@ -282,8 +273,7 @@ fun AbhayHealthApp(
                             vitalReadingRepository,
                             firestoreHealthRepository,
                             medicalRecordDatabase,
-                            patientProfileRepository,
-                            familyMemberRepository
+                            patientProfileRepository
                         ) {
                             TrendsViewModel(
                                 medicalRecordRepository = medicalRecordRepository,
@@ -293,24 +283,21 @@ fun AbhayHealthApp(
                                 firestoreHealthRepository = firestoreHealthRepository,
                                 medicineIntakeLogDao = medicalRecordDatabase.medicineIntakeLogDao(),
                                 patientProfileRepository = patientProfileRepository,
-                                medicationDao = medicalRecordDatabase.medicationDao(),
-                                familyMemberRepository = familyMemberRepository
+                                medicationDao = medicalRecordDatabase.medicationDao()
                             )
                         }
                         val medicinesViewModel = remember(
                             medicalRecordDatabase,
                             authRepository,
                             appContext,
-                            firestoreHealthRepository,
-                            familyMemberRepository
+                            firestoreHealthRepository
                         ) {
                             MedicinesViewModel(
                                 medicationDao = medicalRecordDatabase.medicationDao(),
                                 authRepository = authRepository,
                                 context = appContext,
                                 firestoreHealthRepository = firestoreHealthRepository,
-                                medicineIntakeLogDao = medicalRecordDatabase.medicineIntakeLogDao(),
-                                familyMemberRepository = familyMemberRepository
+                                medicineIntakeLogDao = medicalRecordDatabase.medicineIntakeLogDao()
                             )
                         }
                         val meViewModel = remember(
@@ -344,8 +331,7 @@ fun AbhayHealthApp(
                             medicalRecordRepository,
                             medicalRecordDatabase,
                             patientProfileRepository,
-                            vitalReadingRepository,
-                            familyMemberRepository
+                            vitalReadingRepository
                         ) {
                             AiAssistantViewModel(
                                 context = appContext,
@@ -354,23 +340,7 @@ fun AbhayHealthApp(
                                 medicalRecordRepository = medicalRecordRepository,
                                 medicationDao = medicalRecordDatabase.medicationDao(),
                                 patientProfileRepository = patientProfileRepository,
-                                vitalReadingRepository = vitalReadingRepository,
-                                familyMemberRepository = familyMemberRepository
-                            )
-                        }
-                        val familyHealthcareViewModel = remember(
-                            familyMemberRepository,
-                            authRepository,
-                            medicalRecordDatabase,
-                            vitalReadingRepository,
-                            firestoreHealthRepository
-                        ) {
-                            FamilyHealthcareViewModel(
-                                familyMemberRepository = familyMemberRepository,
-                                authRepository = authRepository,
-                                medicationDao = medicalRecordDatabase.medicationDao(),
-                                vitalReadingRepository = vitalReadingRepository,
-                                firestoreHealthRepository = firestoreHealthRepository
+                                vitalReadingRepository = vitalReadingRepository
                             )
                         }
 
@@ -387,7 +357,6 @@ fun AbhayHealthApp(
                             meViewModel = meViewModel,
                             pinSetupViewModel = pinSetupViewModel,
                             pinLoginViewModel = pinLoginViewModel,
-                            familyHealthcareViewModel = familyHealthcareViewModel,
                             aiAssistantViewModel = aiAssistantViewModel,
                             syncStatus = cloudSyncStatus
                         )
