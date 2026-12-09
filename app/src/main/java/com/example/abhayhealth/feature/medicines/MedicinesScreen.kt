@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,14 +29,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -220,17 +227,26 @@ fun MedicinesScreen(
                 val slotMeds = medications.filter { it.timeSlot == slot }
                 if (slotMeds.isNotEmpty()) {
                     item {
+                        val (slotIcon, slotColor) = getTimeSlotIcon(slot)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.AccessTime,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = slotColor.copy(alpha = 0.15f),
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = slotIcon,
+                                        contentDescription = "$slot reminder slot",
+                                        tint = slotColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                             Text(
                                 text = slot,
                                 style = MaterialTheme.typography.titleMedium,
@@ -267,6 +283,17 @@ fun MedicinesScreen(
                 activeMedicationCount = medications.size
             )
         }
+    }
+}
+
+private fun getTimeSlotIcon(slot: String): Pair<ImageVector, Color> {
+    val upper = slot.uppercase()
+    return when {
+        upper.contains("MORNING") || upper.contains("08:30") -> Pair(Icons.Default.WbSunny, Color(0xFFD97706))
+        upper.contains("AFTERNOON") || upper.contains("13:30") -> Pair(Icons.Default.LightMode, Color(0xFFF59E0B))
+        upper.contains("EVENING") || upper.contains("19:00") -> Pair(Icons.Default.WbTwilight, Color(0xFFEA580C))
+        upper.contains("NIGHT") || upper.contains("21:30") -> Pair(Icons.Default.Bedtime, Color(0xFF4F46E5))
+        else -> Pair(Icons.Default.AccessTime, Color(0xFF14B8A6))
     }
 }
 
@@ -337,9 +364,10 @@ private fun MedicationCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.outline
                         )
+                        val (slotIcon, slotColor) = getTimeSlotIcon(medication.timeSlot)
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                            color = slotColor.copy(alpha = 0.15f)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -347,16 +375,16 @@ private fun MedicationCard(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.AccessTime,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(12.dp)
+                                    imageVector = slotIcon,
+                                    contentDescription = "${medication.timeSlot} time slot icon",
+                                    tint = slotColor,
+                                    modifier = Modifier.size(13.dp)
                                 )
                                 Text(
                                     text = medication.timeSlot,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = slotColor
                                 )
                             }
                         }
