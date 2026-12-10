@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -43,6 +44,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,17 +55,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.abhayhealth.feature.assistant.AiTextToSpeechEngine
+import com.example.abhayhealth.feature.assistant.TextToSpeechCallbacks
 import com.example.abhayhealth.feature.medicines.PrescriptionMedicationEntity
 
 /**
- * Trendy, Ultra-Premium Medicine Reminder Popup Sheet.
- * Provides high-satisfaction 1-tap "Taken ✓" / "Not Taken ✗" buttons for daily prescription tracking.
+ * Trendy, Ultra-Premium Medicine Reminder Popup Sheet with Visual & Spoken Voice Assistance.
+ * Provides high-satisfaction 1-tap "Taken ✓" / "Not Taken ✗" buttons and automatic voice reminders for seniors.
  */
 @Composable
 fun TrendyMedicationReminderPopup(
@@ -71,7 +77,43 @@ fun TrendyMedicationReminderPopup(
     onMarkTaken: (id: String) -> Unit,
     onMarkNotTaken: (id: String) -> Unit
 ) {
+    val context = LocalContext.current
     var isTakenState by remember(medication.isTaken) { mutableStateOf(medication.isTaken) }
+    var isSpeaking by remember { mutableStateOf(false) }
+
+    val tts = remember(context) {
+        AiTextToSpeechEngine(
+            context = context,
+            callbacks = TextToSpeechCallbacks(
+                onAvailabilityChanged = { available ->
+                    if (available) {
+                        // Automatically speak prompt once TTS engine initializes
+                        val speechText = "మందుల అలర్ట్: ${medication.name} ${medication.dosage} వేసుకునే సమయం అయింది. Medicine Reminder for ${medication.name}."
+                        // Trigger speech on initialization
+                    }
+                },
+                onSpeechStarted = { isSpeaking = true },
+                onSpeechFinished = { isSpeaking = false },
+                onSpeechError = { isSpeaking = false }
+            )
+        ).apply { initialize() }
+    }
+
+    val speakReminder = {
+        val speechText = "మందుల అలర్ట్: ${medication.name} ${medication.dosage} వేసుకునే సమయం అయింది. Medicine Reminder for ${medication.name}."
+        tts.speak("reminder_${medication.id}", speechText, isTelugu = true)
+    }
+
+    LaunchedEffect(medication.id) {
+        speakReminder()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            tts.stop()
+            tts.shutdown()
+        }
+    }
 
     val iconVector = remember(medication.name) {
         val lower = medication.name.lowercase()
@@ -112,7 +154,10 @@ fun TrendyMedicationReminderPopup(
     )
 
     Dialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = {
+            tts.stop()
+            onDismissRequest()
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Card(
@@ -133,7 +178,7 @@ fun TrendyMedicationReminderPopup(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Header Close
+                    // Header Close & Speak Button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -151,8 +196,20 @@ fun TrendyMedicationReminderPopup(
                             )
                         }
 
-                        IconButton(onClick = onDismissRequest) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = speakReminder) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "Read Aloud",
+                                    tint = if (isSpeaking) Color(0xFF2DD4BF) else Color.White
+                                )
+                            }
+                            IconButton(onClick = {
+                                tts.stop()
+                                onDismissRequest()
+                            }) {
+                                Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                            }
                         }
                     }
 
@@ -204,7 +261,7 @@ fun TrendyMedicationReminderPopup(
 
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    // Interactive "Taken ✓" and "Not Taken ✗" Trendy Buttons
+                    // Interactive "Taken ✓" and "Not Taken ✗" Buttons
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -212,6 +269,7 @@ fun TrendyMedicationReminderPopup(
                         // "Not Taken ✗" Button
                         OutlinedButton(
                             onClick = {
+                                tts.stop()
                                 isTakenState = false
                                 onMarkNotTaken(medication.id)
                                 onDismissRequest()
@@ -233,6 +291,7 @@ fun TrendyMedicationReminderPopup(
                         // "Taken ✓" Button
                         Button(
                             onClick = {
+                                tts.stop()
                                 isTakenState = true
                                 onMarkTaken(medication.id)
                                 onDismissRequest()

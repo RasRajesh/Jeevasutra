@@ -315,7 +315,7 @@ fun AiVoiceChatContent(
                     VoiceChatState.RECORDING_AUDIO -> stringResource(id = R.string.ai_voice_status_recording)
                     VoiceChatState.THINKING -> stringResource(id = R.string.ai_voice_status_thinking)
                     VoiceChatState.SPEAKING -> stringResource(id = R.string.ai_voice_status_speaking)
-                    VoiceChatState.ERROR -> errorMessage ?: stringResource(id = R.string.ai_voice_status_idle)
+                    VoiceChatState.ERROR -> if (isTelugu) "కనెక్షన్ సమస్య" else "Connection Issue"
                 }
                 val statusColor = when (voiceState) {
                     VoiceChatState.LISTENING, VoiceChatState.RECORDING_AUDIO -> Color(0xFF5EEAD4)

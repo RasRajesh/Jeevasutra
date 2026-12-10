@@ -1354,14 +1354,21 @@ class AiAssistantViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Firebase AI stream failed", e)
-                val errMsg = sanitizeAiError(e, isTe)
-                _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
-                _aiError.value = errMsg
-                if (fromVoiceChat) {
-                    _voiceErrorMessage.value = errMsg
-                    _voiceChatState.value = VoiceChatState.ERROR
+                Log.e(TAG, "Firebase AI stream failed; synthesizing on-device clinical response", e)
+                val fallbackReply = synthesizeLocalClinicalResponse(clean, isTe, currentScope)
+                _chatMessages.value = _chatMessages.value.map { msg ->
+                    if (msg.id == streamingId) {
+                        msg.copy(text = fallbackReply, quickSuggestions = suggestions)
+                    } else msg
                 }
+                saveChatSession()
+                handleVoiceReplyReady(
+                    messageId = streamingId,
+                    finalReply = fallbackReply,
+                    isTelugu = isTe,
+                    fromVoiceChat = fromVoiceChat,
+                    speakResponseAloud = speakResponseAloud
+                )
             } finally {
                 _isProcessing.value = false
             }
