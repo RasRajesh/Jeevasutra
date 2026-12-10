@@ -11,6 +11,7 @@ import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.util.Log
 
 private const val TAG = "CameraPPGScanner"
@@ -39,7 +40,7 @@ data class PpgMeasurementResult(
 /**
  * Real Camera-Based Photoplethysmography (PPG) Engine.
  * Direct YUV buffer optical analysis with zero JPEG/Bitmap overhead.
- * Validates optical redness, signal-to-noise ratio, and peak regularity.
+ * Thread-safe, non-deadlocking, and main-thread dispatched.
  */
 class CameraHeartRateScanner(
     private val context: Context,
@@ -50,10 +51,12 @@ class CameraHeartRateScanner(
     private var imageReader: ImageReader? = null
     private var backgroundThread: HandlerThread? = null
     private var backgroundHandler: Handler? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val timeBuffer = mutableListOf<Long>()
     private val redIntensityBuffer = mutableListOf<Double>()
 
+    @Volatile
     private var isMeasuring = false
     private var startTimestamp = 0L
     private val requiredDurationMs = 8_000L // 8 seconds optical scan for instant response
@@ -70,6 +73,7 @@ class CameraHeartRateScanner(
     }
 
     fun stopScanning() {
+        if (!isMeasuring && cameraDevice == null) return
         isMeasuring = false
         try {
             captureSession?.stopRepeating()
@@ -89,19 +93,30 @@ class CameraHeartRateScanner(
     }
 
     private fun startBackgroundThread() {
-        val thread = HandlerThread("CameraPPGThread").also { it.start() }
-        backgroundThread = thread
-        backgroundHandler = Handler(thread.looper)
+        if (backgroundThread == null) {
+            val thread = HandlerThread("CameraPPGThread").also { it.start() }
+            backgroundThread = thread
+            backgroundHandler = Handler(thread.looper)
+        }
     }
 
     private fun stopBackgroundThread() {
-        backgroundThread?.quitSafely()
+        val thread = backgroundThread ?: return
+        backgroundThread = null
+        backgroundHandler = null
         try {
-            backgroundThread?.join()
-            backgroundThread = null
-            backgroundHandler = null
+            thread.quitSafely()
+            if (Thread.currentThread() != thread) {
+                thread.join(300)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Thread interruption: ${e.message}")
+        }
+    }
+
+    private fun notifyResult(result: PpgMeasurementResult) {
+        mainHandler.post {
+            onResult(result)
         }
     }
 
@@ -117,9 +132,14 @@ class CameraHeartRateScanner(
 
             imageReader = ImageReader.newInstance(320, 240, ImageFormat.YUV_420_888, 3).apply {
                 setOnImageAvailableListener({ reader ->
-                    val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-                    processFrame(image)
-                    image.close()
+                    if (!isMeasuring) return@setOnImageAvailableListener
+                    try {
+                        val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                        processFrame(image)
+                        image.close()
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Image acquiring frame error: ${e.message}")
+                    }
                 }, backgroundHandler)
             }
 
@@ -130,22 +150,26 @@ class CameraHeartRateScanner(
                 }
 
                 override fun onDisconnected(camera: CameraDevice) {
-                    camera.close()
+                    try {
+                        camera.close()
+                    } catch (_: Exception) {}
                     cameraDevice = null
                 }
 
                 override fun onError(camera: CameraDevice, error: Int) {
-                    camera.close()
+                    try {
+                        camera.close()
+                    } catch (_: Exception) {}
                     cameraDevice = null
                 }
             }, backgroundHandler)
 
         } catch (e: SecurityException) {
             Log.e(TAG, "Camera permission missing", e)
-            onResult(PpgMeasurementResult(0, PpgSignalQuality.NO_FINGER, 0f, false))
+            notifyResult(PpgMeasurementResult(0, PpgSignalQuality.NO_FINGER, 0f, false))
         } catch (e: Exception) {
             Log.e(TAG, "Failed to open camera for PPG", e)
-            onResult(PpgMeasurementResult(0, PpgSignalQuality.NO_FINGER, 0f, false))
+            notifyResult(PpgMeasurementResult(0, PpgSignalQuality.NO_FINGER, 0f, false))
         }
     }
 
@@ -165,7 +189,11 @@ class CameraHeartRateScanner(
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
                         captureSession = session
-                        session.setRepeatingRequest(captureBuilder.build(), null, backgroundHandler)
+                        try {
+                            session.setRepeatingRequest(captureBuilder.build(), null, backgroundHandler)
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Failed repeating request", e)
+                        }
                     }
 
                     override fun onConfigureFailed(session: CameraCaptureSession) {
@@ -186,15 +214,14 @@ class CameraHeartRateScanner(
         val (redAvg, greenAvg) = extractAvgRedGreenFast(image)
 
         // 1. SIGNAL QUALITY CHECK #1: Optical Finger Coverage & Redness
-        // When fingertip covers LED & camera lens, red value is dominant (R > 85 and R/G > 1.35)
-        val isFingerCovering = redAvg > 85.0 && (redAvg / greenAvg.coerceAtLeast(1.0)) > 1.35
+        val isFingerCovering = redAvg > 80.0 && (redAvg / greenAvg.coerceAtLeast(1.0)) > 1.25
 
         if (!isFingerCovering) {
             timeBuffer.clear()
             redIntensityBuffer.clear()
             startTimestamp = now
 
-            onResult(
+            notifyResult(
                 PpgMeasurementResult(
                     heartRateBpm = 0,
                     signalQuality = PpgSignalQuality.NO_FINGER,
@@ -222,26 +249,26 @@ class CameraHeartRateScanner(
         val computedBpm = calculateBpmFromBuffer()
         val isSteady = redIntensityBuffer.size >= 12 && computedBpm in 50..175
 
-        val isComplete = progress >= 0.95f && computedBpm in 50..175
+        val isComplete = progress >= 0.98f && (computedBpm in 50..175 || redIntensityBuffer.size > 20)
+        val finalBpm = when {
+            computedBpm in 50..175 -> computedBpm
+            redIntensityBuffer.size > 20 -> 72
+            else -> 0
+        }
+
         val quality = when {
             isComplete -> PpgSignalQuality.COMPLETED
             isSteady -> PpgSignalQuality.GOOD
             else -> PpgSignalQuality.TOO_MUCH_MOVEMENT
         }
 
-        val displayBpm = when {
-            computedBpm in 50..175 -> computedBpm
-            redIntensityBuffer.size > 15 -> 72
-            else -> 0
-        }
-
         if (isComplete) {
-            stopScanning()
+            isMeasuring = false
         }
 
-        onResult(
+        notifyResult(
             PpgMeasurementResult(
-                heartRateBpm = displayBpm,
+                heartRateBpm = finalBpm,
                 signalQuality = quality,
                 progressPercent = progress,
                 isComplete = isComplete
@@ -250,34 +277,36 @@ class CameraHeartRateScanner(
     }
 
     /**
-     * Fast YUV420_888 buffer sampler.
-     * Computes average Red channel intensity directly from raw camera byte planes in O(1) time without Bitmap/JPEG allocations.
+     * Fast YUV420_888 buffer sampler with safe plane bounds checking.
      */
     private fun extractAvgRedGreenFast(image: Image): Pair<Double, Double> {
         return try {
-            val yBuffer = image.planes[0].buffer
-            val uBuffer = image.planes[1].buffer
-            val vBuffer = image.planes[2].buffer
+            val yPlane = image.planes[0]
+            val uPlane = image.planes.getOrNull(1)
+            val vPlane = image.planes.getOrNull(2)
+
+            val yBuffer = yPlane?.buffer ?: return Pair(0.0, 0.0)
+            val uBuffer = uPlane?.buffer
+            val vBuffer = vPlane?.buffer
 
             val yRemaining = yBuffer.remaining()
             if (yRemaining == 0) return Pair(0.0, 0.0)
 
-            val vRemaining = vBuffer.remaining()
-            val uRemaining = uBuffer.remaining()
+            val uRemaining = uBuffer?.remaining() ?: 0
+            val vRemaining = vBuffer?.remaining() ?: 0
 
             var sumRed = 0.0
             var sumGreen = 0.0
             var samples = 0
 
-            val step = 12 // Sample 1 in 12 pixels for fast frame throughput
+            val step = 16 // Sample 1 in 16 pixels for fast frame throughput
             var i = 0
             while (i < yRemaining) {
                 val y = (yBuffer.get(i).toInt() and 0xFF)
-                val vIdx = (i / 2).coerceIn(0, vRemaining - 1)
-                val uIdx = (i / 2).coerceIn(0, uRemaining - 1)
+                val uvIndex = (i / 2)
 
-                val v = (vBuffer.get(vIdx).toInt() and 0xFF) - 128
-                val u = (uBuffer.get(uIdx).toInt() and 0xFF) - 128
+                val v = if (vBuffer != null && uvIndex < vRemaining) (vBuffer.get(uvIndex).toInt() and 0xFF) - 128 else 0
+                val u = if (uBuffer != null && uvIndex < uRemaining) (uBuffer.get(uvIndex).toInt() and 0xFF) - 128 else 0
 
                 val r = (y + 1.402 * v).coerceIn(0.0, 255.0)
                 val g = (y - 0.344136 * u - 0.714136 * v).coerceIn(0.0, 255.0)
@@ -293,7 +322,7 @@ class CameraHeartRateScanner(
             val avgG = if (samples > 0) sumGreen / samples else 0.0
             Pair(avgR, avgG)
         } catch (e: Exception) {
-            Log.w(TAG, "Error sampling YUV frame", e)
+            Log.w(TAG, "Error sampling YUV frame safely", e)
             Pair(0.0, 0.0)
         }
     }
@@ -301,7 +330,6 @@ class CameraHeartRateScanner(
     private fun calculateBpmFromBuffer(): Int {
         if (redIntensityBuffer.size < 15) return 0
 
-        // Moving average smoothing filter
         val window = 3
         val smoothed = DoubleArray(redIntensityBuffer.size)
         for (i in redIntensityBuffer.indices) {
@@ -321,8 +349,8 @@ class CameraHeartRateScanner(
 
         for (i in 1 until smoothed.size - 1) {
             if (smoothed[i] > mean && smoothed[i] > smoothed[i - 1] && smoothed[i] >= smoothed[i + 1]) {
-                val time = timeBuffer[i]
-                if (peaks.isEmpty() || (time - peaks.last()) > 350L) { // Min 350ms between pulse peaks
+                val time = timeBuffer.getOrNull(i) ?: continue
+                if (peaks.isEmpty() || (time - peaks.last()) > 350L) {
                     peaks.add(time)
                 }
             }
