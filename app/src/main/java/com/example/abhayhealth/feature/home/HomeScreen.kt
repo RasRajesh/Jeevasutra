@@ -122,6 +122,8 @@ fun HomeScreen(
 
     val patientProfile by viewModel.patientProfile.collectAsState()
     val patientName by viewModel.patientName.collectAsState()
+    val appLanguage by viewModel.appLanguage.collectAsState()
+    val isTelugu = appLanguage == "Telugu"
     val isAiEnabled by viewModel.isAiEnabled.collectAsState()
     val aiSummaryState by viewModel.aiSummaryState.collectAsState()
     val activeDialog by viewModel.activeDialog.collectAsState()
@@ -231,6 +233,29 @@ fun HomeScreen(
                     )
                 }
                 Spacer(modifier = Modifier.width(14.dp))
+                Surface(
+                    onClick = {
+                        val nextLang = if (isTelugu) "English" else "Telugu"
+                        viewModel.setAppLanguage(nextLang)
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.testTag("home_language_pill")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (isTelugu) "తెలుగు" else "EN",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(10.dp))
                 val photoPath = patientProfile?.photoUri
                 val profileBitmap = remember(photoPath) {
                     if (!photoPath.isNullOrBlank() && File(photoPath).exists()) {
@@ -283,6 +308,75 @@ fun HomeScreen(
                     }
                 }
             )
+        }
+
+        // 3b. Health Analytics Dashboard Entry Card (Aarogya Setu 2.0 Style Over-Time Trends)
+        item {
+            OutlinedCard(
+                onClick = onOpenHealthDashboard,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_health_dashboard_card"),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.outlinedCardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ShowChart,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = if (isTelugu) "ఆరోగ్య విశ్లేషణల డాష్‌బోర్డ్" else "Health Analytics Dashboard",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isTelugu) "రక్తపోటు, గ్లూకోజ్ మరియు బరువు ట్రెండ్ చార్ట్‌లు" else "Interactive blood pressure, glucose & weight trend charts",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onOpenHealthDashboard,
+                        modifier = Modifier.testTag("home_open_dashboard_btn"),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = if (isTelugu) "చూడండి" else "Open",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
 
 

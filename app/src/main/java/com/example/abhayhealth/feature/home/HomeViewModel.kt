@@ -66,6 +66,18 @@ class HomeViewModel(
         initialValue = false
     )
 
+    val appLanguage: StateFlow<String> = userPreferencesRepository.appLanguage.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "English"
+    )
+
+    fun setAppLanguage(language: String) {
+        viewModelScope.launch(dispatcherProvider.main) {
+            userPreferencesRepository.setAppLanguage(language)
+        }
+    }
+
     private val _aiSummaryState = MutableStateFlow(AiHealthSummaryUiState())
     val aiSummaryState: StateFlow<AiHealthSummaryUiState> = _aiSummaryState.asStateFlow()
 
