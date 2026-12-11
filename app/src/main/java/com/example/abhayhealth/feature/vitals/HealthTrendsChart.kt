@@ -379,6 +379,36 @@ private fun VitalSummaryMetricsRow(
                         unit = stringResource(id = R.string.vitals_unit_weight)
                     )
                 }
+                VitalType.HEART_RATE -> {
+                    val latest = readings.lastOrNull()?.heartRateBpm ?: readings.lastOrNull()?.systolic ?: 0.0
+                    val avgBpm = if (readings.isNotEmpty()) readings.mapNotNull { it.heartRateBpm ?: it.systolic }.average() else 0.0
+                    MetricStatColumn(
+                        label = stringResource(id = R.string.vitals_latest),
+                        value = "${latest.roundToInt()}",
+                        unit = "BPM",
+                        highlight = true
+                    )
+                    MetricStatColumn(
+                        label = stringResource(id = R.string.vitals_avg),
+                        value = "${avgBpm.roundToInt()}",
+                        unit = "BPM"
+                    )
+                }
+                VitalType.OXYGEN_SATURATION -> {
+                    val latest = readings.lastOrNull()?.spo2Percent ?: readings.lastOrNull()?.systolic ?: 0.0
+                    val avgSpo2 = if (readings.isNotEmpty()) readings.mapNotNull { it.spo2Percent ?: it.systolic }.average() else 0.0
+                    MetricStatColumn(
+                        label = stringResource(id = R.string.vitals_latest),
+                        value = "${latest.roundToInt()}%",
+                        unit = "%",
+                        highlight = true
+                    )
+                    MetricStatColumn(
+                        label = stringResource(id = R.string.vitals_avg),
+                        value = "${avgSpo2.roundToInt()}%",
+                        unit = "%"
+                    )
+                }
             }
         }
     }
@@ -501,6 +531,18 @@ private fun RechartsCanvasChart(
                     val allVals = readings.mapNotNull { it.weightKg }
                     val min = (allVals.minOrNull() ?: 60.0) - 2.0
                     val max = (allVals.maxOrNull() ?: 80.0) + 2.0
+                    Pair(min, max)
+                }
+                VitalType.HEART_RATE -> {
+                    val allVals = readings.mapNotNull { it.heartRateBpm ?: it.systolic }
+                    val min = ((allVals.minOrNull() ?: 60.0) - 10.0).coerceAtLeast(40.0)
+                    val max = ((allVals.maxOrNull() ?: 100.0) + 15.0).coerceAtLeast(120.0)
+                    Pair(min, max)
+                }
+                VitalType.OXYGEN_SATURATION -> {
+                    val allVals = readings.mapNotNull { it.spo2Percent ?: it.systolic }
+                    val min = ((allVals.minOrNull() ?: 95.0) - 5.0).coerceAtLeast(80.0)
+                    val max = 100.0
                     Pair(min, max)
                 }
             }
@@ -629,6 +671,32 @@ private fun RechartsCanvasChart(
                         )
                     }
                 }
+                VitalType.HEART_RATE -> {
+                    val points = readings.mapIndexedNotNull { index, reading ->
+                        (reading.heartRateBpm ?: reading.systolic)?.let { Offset(getX(index), getY(it)) }
+                    }
+                    if (points.isNotEmpty()) {
+                        drawSmoothAreaAndLine(
+                            points = points,
+                            baseY = chartPaddingTop + chartHeight,
+                            lineColor = systolicColor,
+                            gradientColor = systolicColor
+                        )
+                    }
+                }
+                VitalType.OXYGEN_SATURATION -> {
+                    val points = readings.mapIndexedNotNull { index, reading ->
+                        (reading.spo2Percent ?: reading.systolic)?.let { Offset(getX(index), getY(it)) }
+                    }
+                    if (points.isNotEmpty()) {
+                        drawSmoothAreaAndLine(
+                            points = points,
+                            baseY = chartPaddingTop + chartHeight,
+                            lineColor = diastolicColor,
+                            gradientColor = diastolicColor
+                        )
+                    }
+                }
             }
 
             // 3. Draw X-Axis Date Labels
@@ -697,6 +765,22 @@ private fun RechartsCanvasChart(
                             drawCircle(color = weightColor.copy(alpha = 0.25f), radius = 8.dp.toPx(), center = Offset(activeX, ptY))
                             drawCircle(color = Color.White, radius = 5.dp.toPx(), center = Offset(activeX, ptY))
                             drawCircle(color = weightColor, radius = 3.5.dp.toPx(), center = Offset(activeX, ptY))
+                        }
+                    }
+                    VitalType.HEART_RATE -> {
+                        (reading.heartRateBpm ?: reading.systolic)?.let {
+                            val ptY = getY(it)
+                            drawCircle(color = systolicColor.copy(alpha = 0.25f), radius = 8.dp.toPx(), center = Offset(activeX, ptY))
+                            drawCircle(color = Color.White, radius = 5.dp.toPx(), center = Offset(activeX, ptY))
+                            drawCircle(color = systolicColor, radius = 3.5.dp.toPx(), center = Offset(activeX, ptY))
+                        }
+                    }
+                    VitalType.OXYGEN_SATURATION -> {
+                        (reading.spo2Percent ?: reading.systolic)?.let {
+                            val ptY = getY(it)
+                            drawCircle(color = diastolicColor.copy(alpha = 0.25f), radius = 8.dp.toPx(), center = Offset(activeX, ptY))
+                            drawCircle(color = Color.White, radius = 5.dp.toPx(), center = Offset(activeX, ptY))
+                            drawCircle(color = diastolicColor, radius = 3.5.dp.toPx(), center = Offset(activeX, ptY))
                         }
                     }
                 }
@@ -807,6 +891,24 @@ private fun RechartsTooltipCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                VitalType.HEART_RATE -> {
+                    val bpm = (reading.heartRateBpm ?: reading.systolic ?: 0.0).roundToInt()
+                    Text(
+                        text = "$bpm BPM",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                VitalType.OXYGEN_SATURATION -> {
+                    val sat = (reading.spo2Percent ?: reading.systolic ?: 0.0).roundToInt()
+                    Text(
+                        text = "$sat%",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }
@@ -935,6 +1037,18 @@ private fun ChartLegendAndReferenceRow(
                         label = stringResource(id = R.string.vitals_legend_weight)
                     )
                 }
+                VitalType.HEART_RATE -> {
+                    LegendItem(
+                        color = MaterialTheme.colorScheme.primary,
+                        label = "Heart Rate (BPM)"
+                    )
+                }
+                VitalType.OXYGEN_SATURATION -> {
+                    LegendItem(
+                        color = MaterialTheme.colorScheme.tertiary,
+                        label = "Oxygen Saturation (SpO2)"
+                    )
+                }
             }
         }
 
@@ -943,6 +1057,8 @@ private fun ChartLegendAndReferenceRow(
                 VitalType.BLOOD_PRESSURE -> stringResource(id = R.string.vitals_ref_bp)
                 VitalType.BLOOD_GLUCOSE -> stringResource(id = R.string.vitals_ref_glucose)
                 VitalType.WEIGHT -> stringResource(id = R.string.vitals_ref_weight)
+                VitalType.HEART_RATE -> "Target: 60-100 BPM"
+                VitalType.OXYGEN_SATURATION -> "Target: 95-100%"
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant

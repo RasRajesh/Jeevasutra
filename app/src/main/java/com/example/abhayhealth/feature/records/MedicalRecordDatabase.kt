@@ -32,7 +32,7 @@ import com.example.abhayhealth.feature.visualhealth.data.VisualHealthEntity
         SymptomLogEntity::class,
         VisualHealthEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class MedicalRecordDatabase : RoomDatabase() {

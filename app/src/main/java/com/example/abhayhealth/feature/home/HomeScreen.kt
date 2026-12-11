@@ -178,10 +178,11 @@ fun HomeScreen(
     }
     val latestHr = remember(extractedBiomarkers, vitalReadings) {
         val hrReading = vitalReadings
-            .filter { it.type == "HEART_RATE" && it.systolic != null }
+            .filter { it.type == "HEART_RATE" && (it.heartRateBpm != null || it.systolic != null) }
             .maxByOrNull { it.timestamp }
         if (hrReading != null) {
-            "${hrReading.systolic?.toInt()} BPM"
+            val bpm = hrReading.heartRateBpm ?: hrReading.systolic ?: 72.0
+            "${bpm.toInt()} BPM"
         } else {
             val hr = extractedBiomarkers.firstOrNull {
                 it.testName.contains("Heart", ignoreCase = true) || it.testName.contains("Pulse", ignoreCase = true)
@@ -191,10 +192,11 @@ fun HomeScreen(
     }
     val latestSpo2 = remember(extractedBiomarkers, vitalReadings) {
         val spo2Reading = vitalReadings
-            .filter { (it.type == "OXYGEN_SATURATION" || it.type == "SPO2") && it.systolic != null }
+            .filter { (it.type == "OXYGEN_SATURATION" || it.type == "SPO2") && (it.spo2Percent != null || it.systolic != null) }
             .maxByOrNull { it.timestamp }
         if (spo2Reading != null) {
-            "${spo2Reading.systolic?.toInt()}%"
+            val sat = spo2Reading.spo2Percent ?: spo2Reading.systolic ?: 98.0
+            "${sat.toInt()}%"
         } else {
             val spo2 = extractedBiomarkers.firstOrNull {
                 it.testName.contains("SpO2", ignoreCase = true) || it.testName.contains("Oxygen", ignoreCase = true)
@@ -809,10 +811,13 @@ fun HomeScreen(
             onHeartRateScanned = { bpm ->
                 viewModel.addVitalReading(
                     type = "HEART_RATE",
-                    systolic = bpm,
+                    systolic = null,
                     diastolic = null,
                     weightKg = null,
-                    notes = "Camera Optical PPG Pulse Scan"
+                    notes = "Camera Optical PPG Pulse Scan",
+                    glucoseMgDl = null,
+                    heartRateBpm = bpm,
+                    spo2Percent = null
                 )
             },
             onSwitchToExternalDevice = {
@@ -1124,21 +1129,27 @@ fun HomeScreen(
                     systolic = systolic,
                     diastolic = diastolic,
                     weightKg = null,
-                    notes = "Optical Fingerprint Scan (HR: ${heartRate.toInt()} bpm, SpO2: ${spo2.toInt()}%)"
+                    notes = "Optical Vitals Hub Scan"
                 )
                 viewModel.addVitalReading(
                     type = "HEART_RATE",
-                    systolic = heartRate,
+                    systolic = null,
                     diastolic = null,
                     weightKg = null,
-                    notes = "Optical Fingerprint Scan"
+                    notes = "Camera Optical PPG Pulse Scan",
+                    glucoseMgDl = null,
+                    heartRateBpm = heartRate,
+                    spo2Percent = null
                 )
                 viewModel.addVitalReading(
                     type = "OXYGEN_SATURATION",
-                    systolic = spo2,
+                    systolic = null,
                     diastolic = null,
                     weightKg = null,
-                    notes = "Optical Fingerprint Scan"
+                    notes = "External SpO2 Device Scan",
+                    glucoseMgDl = null,
+                    heartRateBpm = null,
+                    spo2Percent = spo2
                 )
                 viewModel.showAddVitalDialog(false)
             },
@@ -1153,8 +1164,17 @@ fun HomeScreen(
         AddVitalReadingDialog(
             initialMetric = selectedVitalMetric,
             onDismissRequest = { showManualAddVitalDialog = false },
-            onSaveReading = { type, systolic, diastolic, weightKg, glucoseMgDl, notes ->
-                viewModel.addVitalReading(type, systolic, diastolic, weightKg, notes, glucoseMgDl)
+            onSaveReading = { type, systolic, diastolic, weightKg, glucoseMgDl, heartRateBpm, spo2Percent, notes ->
+                viewModel.addVitalReading(
+                    type = type.name,
+                    systolic = systolic,
+                    diastolic = diastolic,
+                    weightKg = weightKg,
+                    notes = notes,
+                    glucoseMgDl = glucoseMgDl,
+                    heartRateBpm = heartRateBpm,
+                    spo2Percent = spo2Percent
+                )
                 showManualAddVitalDialog = false
             }
         )

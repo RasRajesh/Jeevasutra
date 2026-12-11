@@ -843,6 +843,41 @@ object MedicalFieldParser {
                         )
                     )
                 }
+            } else if (
+                name.contains("heart") ||
+                name.contains("pulse") ||
+                name == "hr" ||
+                name == "bpm"
+            ) {
+                val bpm = Regex("""\d+(?:\.\d+)?""").find(valStr)?.value?.toDoubleOrNull()
+                if (bpm != null && bpm in 30.0..220.0) {
+                    vitals.add(
+                        VitalReadingEntity(
+                            accountUid = accountUid,
+                            type = VitalType.HEART_RATE.name,
+                            heartRateBpm = bpm,
+                            timestamp = now,
+                            notes = "Extracted from medical document (${item.testName})"
+                        )
+                    )
+                }
+            } else if (
+                name.contains("spo2") ||
+                name.contains("oxygen") ||
+                name.contains("o2 sat")
+            ) {
+                val spo2 = Regex("""\d+(?:\.\d+)?""").find(valStr)?.value?.toDoubleOrNull()
+                if (spo2 != null && spo2 in 50.0..100.0) {
+                    vitals.add(
+                        VitalReadingEntity(
+                            accountUid = accountUid,
+                            type = VitalType.OXYGEN_SATURATION.name,
+                            spo2Percent = spo2,
+                            timestamp = now,
+                            notes = "Extracted from medical document (${item.testName})"
+                        )
+                    )
+                }
             }
         }
         return vitals

@@ -6,7 +6,9 @@ import androidx.room.PrimaryKey
 enum class VitalType {
     BLOOD_PRESSURE,
     BLOOD_GLUCOSE,
-    WEIGHT
+    WEIGHT,
+    HEART_RATE,
+    OXYGEN_SATURATION
 }
 
 @Entity(tableName = "vital_readings")
@@ -19,6 +21,8 @@ data class VitalReadingEntity(
     val diastolic: Double? = null,
     val weightKg: Double? = null,
     val glucoseMgDl: Double? = null,
+    val heartRateBpm: Double? = null,
+    val spo2Percent: Double? = null,
     val timestamp: Long = System.currentTimeMillis(),
     val notes: String = ""
 )

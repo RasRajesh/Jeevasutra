@@ -265,6 +265,8 @@ class TrendsViewModel(
         diastolic: Double?,
         weightKg: Double?,
         glucoseMgDl: Double?,
+        heartRateBpm: Double? = null,
+        spo2Percent: Double? = null,
         notes: String
     ) {
         viewModelScope.launch(dispatcherProvider.io) {
@@ -277,6 +279,8 @@ class TrendsViewModel(
                 diastolic = diastolic,
                 weightKg = weightKg,
                 glucoseMgDl = glucoseMgDl,
+                heartRateBpm = heartRateBpm,
+                spo2Percent = spo2Percent,
                 timestamp = now,
                 notes = notes
             )
