@@ -152,7 +152,7 @@ fun HomeScreen(
 
     val latestBp = remember(vitalReadings, extractedBiomarkers) {
         val bp = vitalReadings
-            .filter { it.type == VitalType.BLOOD_PRESSURE.name && it.systolic != null && it.diastolic != null }
+            .filter { (it.type == VitalType.BLOOD_PRESSURE.name || it.type == "BLOOD_PRESSURE" || it.type == "BP") && it.systolic != null && it.diastolic != null }
             .maxByOrNull { it.timestamp }
         if (bp != null) {
             "${bp.systolic?.toInt()}/${bp.diastolic?.toInt()} mmHg"
@@ -165,7 +165,7 @@ fun HomeScreen(
     }
     val latestSugar = remember(vitalReadings, extractedBiomarkers) {
         val glu = vitalReadings
-            .filter { it.type == VitalType.BLOOD_GLUCOSE.name && it.glucoseMgDl != null }
+            .filter { (it.type == VitalType.BLOOD_GLUCOSE.name || it.type == "BLOOD_GLUCOSE" || it.type == "GLUCOSE") && it.glucoseMgDl != null }
             .maxByOrNull { it.timestamp }
         if (glu != null) {
             "${glu.glucoseMgDl?.toInt()} mg/dL"
@@ -178,7 +178,7 @@ fun HomeScreen(
     }
     val latestHr = remember(extractedBiomarkers, vitalReadings) {
         val hrReading = vitalReadings
-            .filter { it.type == "HEART_RATE" && (it.heartRateBpm != null || it.systolic != null) }
+            .filter { (it.type == VitalType.HEART_RATE.name || it.type == "HEART_RATE" || it.type == "PULSE") && (it.heartRateBpm != null || it.systolic != null) }
             .maxByOrNull { it.timestamp }
         if (hrReading != null) {
             val bpm = hrReading.heartRateBpm ?: hrReading.systolic ?: 72.0
@@ -192,7 +192,7 @@ fun HomeScreen(
     }
     val latestSpo2 = remember(extractedBiomarkers, vitalReadings) {
         val spo2Reading = vitalReadings
-            .filter { (it.type == "OXYGEN_SATURATION" || it.type == "SPO2") && (it.spo2Percent != null || it.systolic != null) }
+            .filter { (it.type == VitalType.OXYGEN_SATURATION.name || it.type == "OXYGEN_SATURATION" || it.type == "SPO2") && (it.spo2Percent != null || it.systolic != null) }
             .maxByOrNull { it.timestamp }
         if (spo2Reading != null) {
             val sat = spo2Reading.spo2Percent ?: spo2Reading.systolic ?: 98.0
@@ -671,73 +671,7 @@ fun HomeScreen(
 
 
 
-        // Signature Feature #1: Doctor Visit Pack Entry Card
-        item {
-            Card(
-                onClick = onOpenDoctorVisitPack,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_doctor_visit_pack_card"),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(42.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.MedicalServices,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = "Doctor Visit Pack",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Prepare & export curated medical summary for your appointment",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = onOpenDoctorVisitPack,
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = "Prepare Pack",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
+
 
         // 4. Emergency Medical SOS & Paramedic ICE Identification Card
         item {
