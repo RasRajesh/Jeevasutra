@@ -34,6 +34,8 @@ import com.example.abhayhealth.feature.auth.EnterPhoneScreen
 import com.example.abhayhealth.feature.auth.VerifyOtpScreen
 import com.example.abhayhealth.feature.doctorpack.DoctorVisitPackViewModel
 import com.example.abhayhealth.feature.home.HomeViewModel
+import com.example.abhayhealth.feature.visualhealth.data.VisualHealthRepositoryImpl
+import com.example.abhayhealth.feature.visualhealth.presentation.VisualHealthViewModel
 import com.example.abhayhealth.feature.me.MeViewModel
 import com.example.abhayhealth.feature.medicines.MedicinesViewModel
 import com.example.abhayhealth.feature.onboarding.OnboardingViewModel
@@ -367,6 +369,18 @@ fun AbhayHealthApp(
                                 authRepository = authRepository
                             )
                         }
+                        val visualHealthRepository = remember(medicalRecordDatabase) {
+                            VisualHealthRepositoryImpl(medicalRecordDatabase.visualHealthDao())
+                        }
+                        val visualHealthViewModel = remember(
+                            visualHealthRepository,
+                            authRepository
+                        ) {
+                            VisualHealthViewModel(
+                                visualHealthRepository = visualHealthRepository,
+                                authRepository = authRepository
+                            )
+                        }
 
                         AbhayHealthNavHost(
                             splashViewModel = splashViewModel,
@@ -383,6 +397,7 @@ fun AbhayHealthApp(
                             pinLoginViewModel = pinLoginViewModel,
                             aiAssistantViewModel = aiAssistantViewModel,
                             doctorVisitPackViewModel = doctorVisitPackViewModel,
+                            visualHealthViewModel = visualHealthViewModel,
                             syncStatus = cloudSyncStatus
                         )
                     }

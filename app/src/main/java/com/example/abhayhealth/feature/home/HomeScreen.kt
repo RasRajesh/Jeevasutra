@@ -119,7 +119,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onAddRecordClick: () -> Unit = {},
     onOpenHealthDashboard: () -> Unit = {},
-    onOpenDoctorVisitPack: () -> Unit = {}
+    onOpenDoctorVisitPack: () -> Unit = {},
+    onOpenVisualHealth: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showManualAddVitalDialog by remember { mutableStateOf(false) }
@@ -522,6 +523,44 @@ fun HomeScreen(
                             )
                             Text(
                                 text = if (isTelugu) "4-అంచెల A4 PDF సారాంశం" else "4-Step A4 Clinical PDF Summary Wizard",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // Tile 4: Visual Health Check
+                Card(
+                    onClick = onOpenVisualHealth,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(text = "👁️", fontSize = 24.sp)
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isTelugu) "👁️ దృశ్య ఆరోగ్య తనిఖీ (Visual Check)" else "👁️ Visual Health Check",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = if (isTelugu) "గోళ్ళు, నాలుక, కళ్ళు, చర్మం తనిఖీ" else "Inspect nails, tongue, eyes, skin & hair features",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
