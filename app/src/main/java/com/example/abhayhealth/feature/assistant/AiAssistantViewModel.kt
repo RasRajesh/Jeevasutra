@@ -51,7 +51,7 @@ import java.util.UUID
 
 private const val TAG = "AiAssistantViewModel"
 private const val GEMINI_MODEL_NAME = "gemini-2.5-flash"
-private const val AI_TIMEOUT_MS = 60_000L
+private const val AI_TIMEOUT_MS = 15_000L
 private const val WAVEFORM_SAMPLE_COUNT = 28
 
 enum class MessageSender {
@@ -1510,29 +1510,35 @@ class AiAssistantViewModel(
                     )
                 }
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Gemini multimodal audio timed out", e)
-                _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
-                val timeoutMsg = if (isTe) {
-                    "వాయిస్ విశ్లేషణ సమయం ముగిసింది. మళ్లీ ప్రయత్నించండి."
-                } else {
-                    "Voice analysis timed out after 60 seconds. Please try again."
+                Log.e(TAG, "Gemini multimodal audio timed out; using local fallback", e)
+                val fallbackReply = synthesizeLocalClinicalResponse("Voice Summary", isTe, currentScope)
+                _chatMessages.value = _chatMessages.value.map { msg ->
+                    if (msg.id == streamingId) msg.copy(text = fallbackReply, quickSuggestions = suggestions) else msg
                 }
-                _aiError.value = timeoutMsg
-                if (fromVoiceChat) {
-                    _voiceErrorMessage.value = timeoutMsg
-                    _voiceChatState.value = VoiceChatState.ERROR
-                }
+                saveChatSession()
+                handleVoiceReplyReady(
+                    messageId = streamingId,
+                    finalReply = fallbackReply,
+                    isTelugu = isTe,
+                    fromVoiceChat = fromVoiceChat,
+                    speakResponseAloud = speakResponseAloud
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Gemini multimodal audio failed", e)
-                _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
-                val errMsg = sanitizeAiError(e, isTe)
-                _aiError.value = errMsg
-                if (fromVoiceChat) {
-                    _voiceErrorMessage.value = errMsg
-                    _voiceChatState.value = VoiceChatState.ERROR
+                Log.e(TAG, "Gemini multimodal audio failed; using local fallback", e)
+                val fallbackReply = synthesizeLocalClinicalResponse("Voice Summary", isTe, currentScope)
+                _chatMessages.value = _chatMessages.value.map { msg ->
+                    if (msg.id == streamingId) msg.copy(text = fallbackReply, quickSuggestions = suggestions) else msg
                 }
+                saveChatSession()
+                handleVoiceReplyReady(
+                    messageId = streamingId,
+                    finalReply = fallbackReply,
+                    isTelugu = isTe,
+                    fromVoiceChat = fromVoiceChat,
+                    speakResponseAloud = speakResponseAloud
+                )
             } finally {
                 _isProcessing.value = false
             }
