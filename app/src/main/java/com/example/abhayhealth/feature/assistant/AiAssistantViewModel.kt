@@ -27,6 +27,9 @@ import com.example.abhayhealth.feature.records.export.MedicalReportPdfGenerator
 import android.util.Log
 import com.example.abhayhealth.feature.vitals.VitalReadingEntity
 import com.example.abhayhealth.feature.vitals.VitalReadingRepository
+import com.example.abhayhealth.feature.voice.domain.AppVoiceCommand
+import com.example.abhayhealth.feature.voice.domain.AppVoiceCommandExecutor
+import com.example.abhayhealth.feature.voice.domain.AppVoiceCommandParser
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.content
@@ -221,6 +224,14 @@ class AiAssistantViewModel(
 
     private val generativeModel by lazy {
         Firebase.ai.generativeModel(GEMINI_MODEL_NAME)
+    }
+
+    private val voiceCommandExecutor by lazy {
+        AppVoiceCommandExecutor(
+            medicationDao = medicationDao,
+            vitalReadingRepository = vitalReadingRepository,
+            userPreferencesRepository = userPreferencesRepository
+        )
     }
 
     // Internal clinical state cache
@@ -1276,6 +1287,28 @@ class AiAssistantViewModel(
         saveChatSession()
 
         viewModelScope.launch(dispatcherProvider.main) {
+            val parsedCommand = AppVoiceCommandParser.parseSpokenCommand(clean)
+            if (parsedCommand !is AppVoiceCommand.None) {
+                val uid = cachedProfile?.accountUid ?: authRepository?.currentUser?.uid.orEmpty()
+                val execResult = voiceCommandExecutor.executeCommand(parsedCommand, uid, isTe)
+                if (execResult.handled) {
+                    val confirmation = execResult.spokenConfirmation
+                    _chatMessages.value = _chatMessages.value.map { msg ->
+                        if (msg.id == streamingId) msg.copy(text = confirmation, quickSuggestions = suggestions) else msg
+                    }
+                    saveChatSession()
+                    handleVoiceReplyReady(
+                        messageId = streamingId,
+                        finalReply = confirmation,
+                        isTelugu = isTe,
+                        fromVoiceChat = fromVoiceChat,
+                        speakResponseAloud = speakResponseAloud
+                    )
+                    _isProcessing.value = false
+                    return@launch
+                }
+            }
+
             val clinicalPrompt = withContext(dispatcherProvider.default) {
                 buildGeminiClinicalPrompt(
                     userQuery = clean,
