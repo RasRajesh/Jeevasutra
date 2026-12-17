@@ -1,4 +1,4 @@
-# AbhayHealth ProGuard / R8 Optimization Rules
+# JeevaSutra ProGuard / R8 Optimization Rules
 
 # Preserve Room entities and DAOs
 -keepclassmembers class * {
@@ -10,6 +10,9 @@
 -keep class com.example.abhayhealth.feature.symptoms.** { *; }
 -keep class com.example.abhayhealth.feature.vitals.** { *; }
 -keep class com.example.abhayhealth.feature.assistant.** { *; }
+-keep class com.example.abhayhealth.feature.visualhealth.** { *; }
+-keep class com.example.abhayhealth.feature.healthintelligence.** { *; }
+-keep class com.example.abhayhealth.feature.voice.** { *; }
 
 # Preserve Data Models for Navigation and Preferences
 -keep class com.example.abhayhealth.domain.model.** { *; }
@@ -20,6 +23,6 @@
 -keepattributes Signature
 -keepattributes *Annotation*
 
-# Also keep ML Kit text recognition
+# Keep ML Kit text recognition
 -keep class com.google.mlkit.vision.text.** { *; }
 -dontwarn com.google.mlkit.**
