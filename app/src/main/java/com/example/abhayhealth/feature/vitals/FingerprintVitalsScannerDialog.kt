@@ -1,5 +1,6 @@
 package com.example.abhayhealth.feature.vitals
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +18,7 @@ import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -37,24 +36,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 /**
  * Authentic Vitals Measurement & Device Hub.
- * Replaces unverified fingerprint simulation with:
- * 1) Real Camera Lens Optical PPG Pulse Rate Scanner.
- * 2) Supported External Medical Devices (Omron BP, Contec SpO₂).
- * 3) Verified Manual Record Entry.
- * Protects clinical credibility and accuracy of patient health records.
+ * Manages Camera PPG Heart Rate Scanning, Medical-Grade External Devices,
+ * and Verified Manual Entry without dummy data contamination.
  */
 @Composable
 fun FingerprintVitalsScannerDialog(
     onDismissRequest: () -> Unit,
-    onVitalsScanned: (systolic: Double, diastolic: Double, heartRate: Double, spo2: Double) -> Unit,
+    onSaveVital: (type: String, systolic: Double?, diastolic: Double?, heartRateBpm: Double?, spo2Percent: Double?, notes: String) -> Unit,
     onSwitchToManual: () -> Unit
 ) {
     var showCameraScanner by remember { mutableStateOf(false) }
@@ -64,7 +58,9 @@ fun FingerprintVitalsScannerDialog(
         CameraHeartRateScannerDialog(
             onDismissRequest = { showCameraScanner = false },
             onHeartRateScanned = { bpm ->
-                onVitalsScanned(120.0, 80.0, bpm, 98.0)
+                onSaveVital("HEART_RATE", null, null, bpm, null, "Camera Optical PPG Pulse Scan")
+                showCameraScanner = false
+                onDismissRequest()
             },
             onSwitchToExternalDevice = {
                 showCameraScanner = false
@@ -75,10 +71,13 @@ fun FingerprintVitalsScannerDialog(
         ExternalDeviceIntegrationDialog(
             onDismissRequest = { showExternalDevices = false },
             onSaveExternalReading = { type, sys, dia, spo2, deviceNotes ->
-                val sysVal = sys ?: 120.0
-                val diaVal = dia ?: 80.0
-                val spo2Val = spo2 ?: 98.0
-                onVitalsScanned(sysVal, diaVal, 72.0, spo2Val)
+                if (type == "BLOOD_PRESSURE") {
+                    onSaveVital("BLOOD_PRESSURE", sys, dia, null, null, deviceNotes)
+                } else {
+                    onSaveVital("OXYGEN_SATURATION", null, null, null, spo2, deviceNotes)
+                }
+                showExternalDevices = false
+                onDismissRequest()
             }
         )
     } else {
@@ -124,11 +123,11 @@ fun FingerprintVitalsScannerDialog(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "Vitals Measurement Hub",
+                                    text = "Vitals Telemetry Hub",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
-                                    text = "Credible Clinical Measurements",
+                                    text = "Verified Clinical Measurements",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -145,7 +144,7 @@ fun FingerprintVitalsScannerDialog(
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = Color(0xFF1565C0).copy(alpha = 0.1f),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1565C0).copy(alpha = 0.3f)),
+                        border = BorderStroke(1.dp, Color(0xFF1565C0).copy(alpha = 0.3f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
@@ -156,7 +155,7 @@ fun FingerprintVitalsScannerDialog(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Touchscreen glass cannot measure blood pressure or oxygen levels. To ensure medical accuracy, JeevaSutra supports camera PPG pulse scanning and medical-grade external devices.",
+                                text = "To ensure clinical accuracy, JeevaSutra supports real camera PPG pulse scanning, medical-grade Bluetooth devices, and verified manual entries.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -165,7 +164,7 @@ fun FingerprintVitalsScannerDialog(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Option 1: Camera PPG Scanner
+                    // Option 1: Camera PPG Pulse Scanner
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { showCameraScanner = true },

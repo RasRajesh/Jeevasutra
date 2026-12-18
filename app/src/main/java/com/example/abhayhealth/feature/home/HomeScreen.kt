@@ -584,17 +584,30 @@ fun HomeScreen(
                     viewModel.showAddVitalDialog(true)
                 },
                 onMetricClick = { name, bio ->
-                    if (name.contains("heart", ignoreCase = true) || name.contains("pulse", ignoreCase = true)) {
-                        showCameraPulseScanner = true
-                    } else {
-                        val displayVal = when (name.lowercase()) {
-                            "blood pressure" -> latestBp
-                            "blood sugar" -> latestSugar
-                            "heart rate" -> latestHr
-                            "spo2" -> latestSpo2
-                            else -> bio?.let { "${it.value} ${it.unit}".trim() }
+                    val lower = name.lowercase()
+                    when {
+                        lower.contains("heart") || lower.contains("pulse") -> {
+                            showCameraPulseScanner = true
                         }
-                        selectedBiomarkerModal = SelectedBiomarkerModal(name, bio, displayVal)
+                        lower.contains("pressure") || lower == "bp" -> {
+                            viewModel.showAddVitalDialog(true)
+                        }
+                        lower.contains("sugar") || lower.contains("glucose") -> {
+                            viewModel.showAddVitalDialog(true)
+                        }
+                        lower.contains("spo2") || lower.contains("oxygen") -> {
+                            viewModel.showAddVitalDialog(true)
+                        }
+                        else -> {
+                            val displayVal = when (lower) {
+                                "blood pressure" -> latestBp
+                                "blood sugar" -> latestSugar
+                                "heart rate" -> latestHr
+                                "spo2" -> latestSpo2
+                                else -> bio?.let { "${it.value} ${it.unit}".trim() }
+                            }
+                            selectedBiomarkerModal = SelectedBiomarkerModal(name, bio, displayVal)
+                        }
                     }
                 }
             )
@@ -1057,32 +1070,15 @@ fun HomeScreen(
     if (showAddVitalDialog) {
         FingerprintVitalsScannerDialog(
             onDismissRequest = { viewModel.showAddVitalDialog(false) },
-            onVitalsScanned = { systolic, diastolic, heartRate, spo2 ->
+            onSaveVital = { type, sys, dia, hr, spo2, notes ->
                 viewModel.addVitalReading(
-                    type = "BLOOD_PRESSURE",
-                    systolic = systolic,
-                    diastolic = diastolic,
+                    type = type,
+                    systolic = sys,
+                    diastolic = dia,
                     weightKg = null,
-                    notes = "Optical Vitals Hub Scan"
-                )
-                viewModel.addVitalReading(
-                    type = "HEART_RATE",
-                    systolic = null,
-                    diastolic = null,
-                    weightKg = null,
-                    notes = "Camera Optical PPG Pulse Scan",
+                    notes = notes,
                     glucoseMgDl = null,
-                    heartRateBpm = heartRate,
-                    spo2Percent = null
-                )
-                viewModel.addVitalReading(
-                    type = "OXYGEN_SATURATION",
-                    systolic = null,
-                    diastolic = null,
-                    weightKg = null,
-                    notes = "External SpO2 Device Scan",
-                    glucoseMgDl = null,
-                    heartRateBpm = null,
+                    heartRateBpm = hr,
                     spo2Percent = spo2
                 )
                 viewModel.showAddVitalDialog(false)
