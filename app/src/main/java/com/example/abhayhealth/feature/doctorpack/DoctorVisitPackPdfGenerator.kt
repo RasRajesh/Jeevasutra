@@ -195,8 +195,8 @@ class DoctorVisitPackPdfGenerator(private val context: Context) {
         canvas.drawRect(MARGIN_LEFT, MARGIN_TOP, MARGIN_RIGHT, MARGIN_TOP + headerHeight, fillPaint)
 
         val patientName = packData.familyMember?.fullName ?: packData.patientProfile?.fullName ?: "Patient"
-        canvas.drawText("JEEVASUTRA — DOCTOR VISIT PACK SUMMARY", MARGIN_LEFT + 14f, MARGIN_TOP + 24f, titlePaint)
-        canvas.drawText("JeevaSutra Family Health Intelligence | Prepared for: $patientName | Generated: $dateStr", MARGIN_LEFT + 14f, MARGIN_TOP + 44f, subtitlePaint)
+        canvas.drawText("JEEVASUTRA — DOCTOR PROGRESS & VISIT REPORT", MARGIN_LEFT + 14f, MARGIN_TOP + 24f, titlePaint)
+        canvas.drawText("JeevaSutra Family Health Intelligence | Prepared for: $patientName | Cloud Firestore Synchronized | $dateStr", MARGIN_LEFT + 14f, MARGIN_TOP + 44f, subtitlePaint)
 
         return MARGIN_TOP + headerHeight + 14f
     }

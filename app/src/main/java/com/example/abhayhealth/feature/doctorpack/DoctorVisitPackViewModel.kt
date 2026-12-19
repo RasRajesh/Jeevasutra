@@ -58,6 +58,7 @@ class DoctorVisitPackViewModel(
     private val patientProfileRepository: PatientProfileRepository?,
     private val familyMemberRepository: FamilyMemberRepository?,
     private val authRepository: AuthRepository?,
+    private val firestoreHealthRepository: com.example.abhayhealth.data.remote.FirestoreHealthRepository? = null,
     private val dispatcherProvider: DispatcherProvider = DefaultDispatcherProvider()
 ) : ViewModel() {
 

@@ -358,7 +358,8 @@ fun AbhayHealthApp(
                             vitalReadingRepository,
                             patientProfileRepository,
                             familyMemberRepository,
-                            authRepository
+                            authRepository,
+                            firestoreHealthRepository
                         ) {
                             DoctorVisitPackViewModel(
                                 medicalRecordRepository = medicalRecordRepository,
@@ -366,7 +367,8 @@ fun AbhayHealthApp(
                                 vitalReadingRepository = vitalReadingRepository,
                                 patientProfileRepository = patientProfileRepository,
                                 familyMemberRepository = familyMemberRepository,
-                                authRepository = authRepository
+                                authRepository = authRepository,
+                                firestoreHealthRepository = firestoreHealthRepository
                             )
                         }
                         val visualHealthRepository = remember(medicalRecordDatabase) {

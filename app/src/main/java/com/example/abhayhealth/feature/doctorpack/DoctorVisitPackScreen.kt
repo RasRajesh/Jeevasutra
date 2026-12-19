@@ -82,7 +82,7 @@ fun DoctorVisitPackScreen(
     Scaffold(
         topBar = {
             AbhayHealthTopAppBar(
-                title = "Doctor Visit Pack",
+                title = "Doctor Progress & Visit Report",
                 showBrandLogo = true,
                 onBackClick = onNavigateBack
             )

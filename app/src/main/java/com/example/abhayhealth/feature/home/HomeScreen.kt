@@ -529,11 +529,11 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isTelugu) "🏥 డాక్టర్ విజిట్ ప్యాక్ తయారీ" else "🏥 Create Doctor Visit Pack",
+                                text = if (isTelugu) "🏥 డాక్టర్ పురోగతి నివేదిక" else "🏥 Doctor Progress & Visit Report",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = if (isTelugu) "4-అంచెల A4 PDF సారాంశం" else "4-Step A4 Clinical PDF Summary Wizard",
+                                text = if (isTelugu) "క్లినికల్ సారాంశం & క్లౌడ్ సింక్" else "4-Step Clinical Summary & Cloud Sync",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
