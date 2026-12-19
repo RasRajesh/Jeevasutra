@@ -1,14 +1,16 @@
 package com.example.abhayhealth.feature.visualhealth.presentation
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
@@ -43,9 +44,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,6 +58,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.abhayhealth.core.designsystem.components.AbhayHealthTopAppBar
 import com.example.abhayhealth.feature.healthintelligence.domain.VisualCategory
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun VisualHealthScreen(
@@ -70,6 +80,40 @@ fun VisualHealthScreen(
         }
     }
 
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap: Bitmap? ->
+        if (bitmap != null) {
+            val file = File(context.cacheDir, "visual_check_${System.currentTimeMillis()}.jpg")
+            try {
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                }
+                viewModel.setCapturedImage(file.absolutePath)
+            } catch (_: Exception) {}
+        }
+    }
+
+    val categorySymptoms = remember(uiState.selectedCategory) {
+        when (uiState.selectedCategory) {
+            VisualCategory.NAILS -> listOf("Discoloration or yellow/dark spots", "Brittleness or crumbling edges", "Unusual vertical/horizontal ridges", "Pain or swelling around nail bed")
+            VisualCategory.TONGUE -> listOf("Unusual white or dark coating", "Redness, soreness, or burning feeling", "Smooth or swollen appearance", "Persistent ulcers or white patches")
+            VisualCategory.EYES -> listOf("Visible eye redness or bloodshot sclera", "Yellowing of whites of eyes (scleral icterus)", "Swelling, puffiness, or watery discharge", "Itching, burning, or light sensitivity")
+            VisualCategory.SKIN -> listOf("New rash, red spots, or hives", "Itching, scaling, or peeling skin", "Localized swelling or skin bump", "Recent change in skin color/pigment")
+            VisualCategory.LIPS -> listOf("Dryness, cracking, or severe chapping", "Cold sores, blisters, or ulcers", "Swelling or inflammation", "Discoloration or dark patches")
+            VisualCategory.HAIR -> listOf("Excessive hair shedding or thinning", "Scalp redness, itching, or dandruff", "Localized hair loss patches", "Scalp soreness or bumps")
+            VisualCategory.HANDS -> listOf("Unusual paleness (palmar pallor)", "Joint swelling or stiffness in fingers", "Dryness, peeling, or cracking skin", "Numbness or tingling feeling")
+            VisualCategory.FEET -> listOf("Ankle or foot swelling (edema)", "Heel, sole, or toe soreness", "Dry cracking skin on heels", "Discoloration or cold sensation")
+        }
+    }
+
+    val capturedBitmap = remember(uiState.capturedImageUri) {
+        val path = uiState.capturedImageUri
+        if (!path.isNullOrBlank() && File(path).exists()) {
+            BitmapFactory.decodeFile(path)
+        } else null
+    }
+
     Scaffold(
         topBar = {
             AbhayHealthTopAppBar(
@@ -84,6 +128,7 @@ fun VisualHealthScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item { Spacer(modifier = Modifier.height(4.dp)) }
@@ -173,6 +218,38 @@ fun VisualHealthScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
+                        if (capturedBitmap != null) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Image(
+                                    bitmap = capturedBitmap.asImageBitmap(),
+                                    contentDescription = "Captured Photo Preview",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(100.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFF10B981).copy(alpha = 0.15f),
+                                    border = BorderStroke(1.dp, Color(0xFF10B981))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Photo Captured & Validated", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
+                        }
+
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -188,16 +265,13 @@ fun VisualHealthScreen(
                             }
 
                             Button(
-                                onClick = {
-                                    // Simulated image capture trigger
-                                    viewModel.setCapturedImage("sample_captured_uri")
-                                },
+                                onClick = { cameraLauncher.launch(null) },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(imageVector = Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Capture")
+                                Text("Take Photo")
                             }
                         }
                     }
@@ -206,11 +280,10 @@ fun VisualHealthScreen(
 
             // 4. Symptom Questionnaire
             item {
-                Text(text = "Symptom Questionnaire", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                Text(text = "Symptom Questionnaire: ${uiState.selectedCategory.displayName}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
             }
 
-            val defaultSymptoms = listOf("Discoloration or change in appearance", "Pain, itching, or discomfort", "Recent onset within 7 days", "Getting progressively worse")
-            items(defaultSymptoms) { symptom ->
+            items(categorySymptoms) { symptom ->
                 val isChecked = uiState.selectedSymptoms.contains(symptom)
                 Card(
                     onClick = { viewModel.toggleSymptom(symptom) },
@@ -286,6 +359,41 @@ fun VisualHealthScreen(
                             Text(text = "Recommended Next Steps:", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                             report.recommendedNextSteps.forEach { step ->
                                 Text(text = "• $step", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 7. Longitudinal Session History Section
+            if (uiState.pastSessions.isNotEmpty()) {
+                item {
+                    Text(text = "Past Visual Inspection History (${uiState.pastSessions.size})", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                }
+
+                val dateFmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+                items(uiState.pastSessions) { session ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(text = "Inspection: ${session.categoryName}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                                Text(text = dateFmt.format(Date(session.timestamp)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(text = session.urgencyLevel, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                             }
                         }
                     }

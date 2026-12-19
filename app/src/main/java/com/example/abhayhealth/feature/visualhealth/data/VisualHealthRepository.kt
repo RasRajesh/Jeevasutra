@@ -62,23 +62,36 @@ class VisualHealthRepositoryImpl(
     private fun generateObservationsForCategory(category: VisualCategory): List<VisualObservationItem> {
         return when (category) {
             VisualCategory.NAILS -> listOf(
-                VisualObservationItem("Nail Texture", "Smooth uniform nail plate surface observed", "Normal nail growth"),
-                VisualObservationItem("Coloration", "Pinkish nail bed with normal capillary refill", "Normal tissue perfusion")
+                VisualObservationItem("Nail Plate Surface", "Smooth uniform nail plate contour observed", "Normal keratin growth"),
+                VisualObservationItem("Nail Bed Coloration", "Healthy pinkish nail bed tone with normal capillary refill", "Normal peripheral tissue perfusion")
             )
             VisualCategory.TONGUE -> listOf(
-                VisualObservationItem("Dorsal Surface", "Normal light pink dorsum with healthy papillae", "Normal oral cavity"),
-                VisualObservationItem("Moisture Level", "Adequate mucosal hydration observed", "Good systemic hydration")
+                VisualObservationItem("Dorsal Mucosa", "Light pink dorsal surface with healthy lingual papillae", "Normal oral cavity status"),
+                VisualObservationItem("Mucosal Hydration", "Adequate moisture level without excessive white coating or atrophy", "Normal mucosal hydration")
             )
             VisualCategory.EYES -> listOf(
-                VisualObservationItem("Sclera Color", "White scleral appearance without distinct jaundice yellowing", "Normal bilirubin reflection"),
-                VisualObservationItem("Conjunctiva", "Mild pink vascularization", "Normal ocular surface")
+                VisualObservationItem("Sclera Appearance", "Clear white sclera without jaundice yellowing", "Normal bilirubin reflection"),
+                VisualObservationItem("Conjunctiva & Eyelid Area", "Healthy pink palpebral mucosa without acute erythema", "Normal ocular surface")
             )
             VisualCategory.SKIN -> listOf(
-                VisualObservationItem("Skin Integrity", "Intact surface epithelium observed", "Normal skin barrier"),
-                VisualObservationItem("Pigmentation", "Even pigment distribution without acute purpura", "Normal dermatological appearance")
+                VisualObservationItem("Skin Barrier", "Intact epidermal surface without active ulceration", "Normal skin integrity"),
+                VisualObservationItem("Pigment Distribution", "Uniform melanin distribution without acute purpura or petechiae", "Normal dermatological status")
             )
-            else -> listOf(
-                VisualObservationItem("Visual Inspection", "Standard surface contours observed", "Educational awareness check")
+            VisualCategory.LIPS -> listOf(
+                VisualObservationItem("Perioral Mucosa", "Healthy lip margin without deep cheilitis or weeping lesions", "Normal labial mucosa"),
+                VisualObservationItem("Surface Hydration", "Normal hydration without deep fissure cracking", "Adequate systemic hydration")
+            )
+            VisualCategory.HAIR -> listOf(
+                VisualObservationItem("Scalp Integument", "Intact scalp epithelium without focal scaling or acute redness", "Normal scalp barrier"),
+                VisualObservationItem("Hair Shaft Density", "Uniform follicular distribution across inspected zone", "Normal hair pattern")
+            )
+            VisualCategory.HANDS -> listOf(
+                VisualObservationItem("Palmar Surface", "Normal palmar pinkness without severe palmar pallor", "Normal hemoglobin reflection"),
+                VisualObservationItem("Digital Contour", "Normal interphalangeal joint alignment without acute deformity", "Normal musculoskeletal contour")
+            )
+            VisualCategory.FEET -> listOf(
+                VisualObservationItem("Lower Extremity Contour", "Normal ankle and dorsum contour without dependent pitting edema", "Normal venous return"),
+                VisualObservationItem("Plantar Skin Status", "Intact plantar epithelium and heel skin margin", "Normal integumentary barrier")
             )
         }
     }
