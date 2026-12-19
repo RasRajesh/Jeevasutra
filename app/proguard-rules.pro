@@ -1,4 +1,18 @@
-# JeevaSutra ProGuard / R8 Optimization Rules
+# JeevaSutra ProGuard / R8 Aggressive Optimization Rules
+
+# R8 Optimization Directives
+-optimizationpasses 5
+-allowaccessmodification
+-repackageclasses ''
+-dontusemixedcaseclassnames
+-dontpreverify
+
+# Strip debug Log statements from production release builds
+-assumenosideeffects class android.util.Log {
+    public static *** v(...);
+    public static *** d(...);
+    public static *** i(...);
+}
 
 # Preserve Room entities and DAOs
 -keepclassmembers class * {
@@ -13,6 +27,8 @@
 -keep class com.example.abhayhealth.feature.visualhealth.** { *; }
 -keep class com.example.abhayhealth.feature.healthintelligence.** { *; }
 -keep class com.example.abhayhealth.feature.voice.** { *; }
+-keep class com.example.abhayhealth.feature.telemetry.** { *; }
+-keep class com.example.abhayhealth.feature.healthconnect.** { *; }
 
 # Preserve Data Models for Navigation and Preferences
 -keep class com.example.abhayhealth.domain.model.** { *; }
