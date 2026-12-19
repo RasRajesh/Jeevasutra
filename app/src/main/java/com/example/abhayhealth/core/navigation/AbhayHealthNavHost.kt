@@ -22,6 +22,9 @@ import com.example.abhayhealth.feature.auth.AuthViewModel
 import com.example.abhayhealth.feature.auth.EnterPhoneScreen
 import com.example.abhayhealth.feature.doctorpack.DoctorVisitPackScreen
 import com.example.abhayhealth.feature.doctorpack.DoctorVisitPackViewModel
+import com.example.abhayhealth.feature.healthconnect.HealthConnectManager
+import com.example.abhayhealth.feature.telemetry.presentation.ConnectedHealthScreen
+import com.example.abhayhealth.feature.telemetry.presentation.ConnectedHealthViewModel
 import com.example.abhayhealth.feature.visualhealth.presentation.VisualHealthScreen
 import com.example.abhayhealth.feature.visualhealth.presentation.VisualHealthViewModel
 import com.example.abhayhealth.feature.home.HomeViewModel
@@ -61,6 +64,8 @@ fun AbhayHealthNavHost(
     aiAssistantViewModel: AiAssistantViewModel? = null,
     doctorVisitPackViewModel: DoctorVisitPackViewModel? = null,
     visualHealthViewModel: VisualHealthViewModel? = null,
+    connectedHealthViewModel: ConnectedHealthViewModel? = null,
+    healthConnectManager: com.example.abhayhealth.feature.healthconnect.HealthConnectManager? = null,
     syncStatus: CloudSyncStatus = CloudSyncStatus.ONLINE_SYNCED,
     navController: NavHostController = rememberNavController()
 ) {
@@ -241,6 +246,16 @@ fun AbhayHealthNavHost(
             if (visualHealthViewModel != null) {
                 VisualHealthScreen(
                     viewModel = visualHealthViewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+        }
+
+        composable(NavRoutes.CONNECTED_HEALTH) {
+            if (connectedHealthViewModel != null) {
+                ConnectedHealthScreen(
+                    viewModel = connectedHealthViewModel,
+                    healthConnectManager = healthConnectManager,
                     onNavigateBack = { navController.popBackStack() }
                 )
             }

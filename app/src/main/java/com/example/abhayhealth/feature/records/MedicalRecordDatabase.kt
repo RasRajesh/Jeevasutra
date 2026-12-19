@@ -15,12 +15,14 @@ import com.example.abhayhealth.feature.symptoms.SymptomLogEntity
 import com.example.abhayhealth.feature.vitals.VitalReadingDao
 import com.example.abhayhealth.feature.vitals.VitalReadingEntity
 
+import com.example.abhayhealth.feature.telemetry.data.HealthTelemetryDao
+import com.example.abhayhealth.feature.telemetry.data.HealthTelemetryEntity
 import com.example.abhayhealth.feature.visualhealth.data.VisualHealthDao
 import com.example.abhayhealth.feature.visualhealth.data.VisualHealthEntity
 
 /**
  * Room Database for local medical record metadata, extracted info, prescription medications,
- * vital readings, daily symptom logs, and visual health assessment sessions.
+ * vital readings, daily symptom logs, visual health assessment sessions, and Health Connect telemetry.
  */
 @Database(
     entities = [
@@ -30,9 +32,10 @@ import com.example.abhayhealth.feature.visualhealth.data.VisualHealthEntity
         MedicineIntakeLogEntity::class,
         VitalReadingEntity::class,
         SymptomLogEntity::class,
-        VisualHealthEntity::class
+        VisualHealthEntity::class,
+        HealthTelemetryEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class MedicalRecordDatabase : RoomDatabase() {
@@ -44,6 +47,7 @@ abstract class MedicalRecordDatabase : RoomDatabase() {
     abstract fun vitalReadingDao(): VitalReadingDao
     abstract fun symptomLogDao(): SymptomLogDao
     abstract fun visualHealthDao(): VisualHealthDao?
+    abstract fun healthTelemetryDao(): HealthTelemetryDao?
 
     companion object {
         const val DATABASE_NAME = "abhayhealth_medical_records.db"

@@ -45,7 +45,8 @@ class UnifiedHealthIntelligenceEngine {
         records: List<MedicalRecord>,
         biomarkers: List<ParsedMedicalResult>,
         vitals: List<VitalReadingEntity>,
-        recentVisualReport: AssessmentReportData? = null
+        recentVisualReport: AssessmentReportData? = null,
+        telemetryItems: List<com.example.abhayhealth.feature.telemetry.data.HealthTelemetryEntity> = emptyList()
     ): String {
         val (isEmergency, emergencyMsg) = checkEmergencySigns(userQuery)
         if (isEmergency && emergencyMsg != null) {

@@ -72,6 +72,11 @@ object AppVoiceCommandParser {
             return AppVoiceCommand.QueryVital(metric)
         }
 
+        // 8. Health Connect Telemetry Commands
+        if (lower.contains("health connect") || lower.contains("wearable") || lower.contains("హెల్త్ కనెక్ట్")) {
+            return AppVoiceCommand.NavigateTab("connected_health")
+        }
+
         return AppVoiceCommand.None
     }
 

@@ -113,6 +113,15 @@ class AppVoiceCommandExecutor(
                 VoiceExecutionResult(handled = true, spokenConfirmation = confirm, targetNavigationRoute = "visual_health")
             }
 
+            is AppVoiceCommand.NavigateTab -> {
+                if (command.tabRoute == "connected_health") {
+                    val confirm = if (isTelugu) "📲 హెల్త్ కనెక్ట్ డాష్‌బోర్డ్ తెరుస్తోంది..." else "📲 Opening Health Connect Telemetry Dashboard..."
+                    VoiceExecutionResult(handled = true, spokenConfirmation = confirm, targetNavigationRoute = "connected_health")
+                } else {
+                    VoiceExecutionResult(handled = false, spokenConfirmation = "")
+                }
+            }
+
             else -> VoiceExecutionResult(handled = false, spokenConfirmation = "")
         }
     }

@@ -381,6 +381,23 @@ fun AbhayHealthApp(
                                 authRepository = authRepository
                             )
                         }
+                        val healthConnectManager = remember(appContext) {
+                            com.example.abhayhealth.feature.healthconnect.HealthConnectManager(appContext)
+                        }
+                        val healthTelemetryRepository = remember(medicalRecordDatabase) {
+                            com.example.abhayhealth.feature.telemetry.data.HealthTelemetryRepositoryImpl(medicalRecordDatabase.healthTelemetryDao())
+                        }
+                        val connectedHealthViewModel = remember(
+                            healthConnectManager,
+                            healthTelemetryRepository,
+                            authRepository
+                        ) {
+                            com.example.abhayhealth.feature.telemetry.presentation.ConnectedHealthViewModel(
+                                healthConnectManager = healthConnectManager,
+                                telemetryRepository = healthTelemetryRepository,
+                                authRepository = authRepository
+                            )
+                        }
 
                         AbhayHealthNavHost(
                             splashViewModel = splashViewModel,
@@ -398,6 +415,8 @@ fun AbhayHealthApp(
                             aiAssistantViewModel = aiAssistantViewModel,
                             doctorVisitPackViewModel = doctorVisitPackViewModel,
                             visualHealthViewModel = visualHealthViewModel,
+                            connectedHealthViewModel = connectedHealthViewModel,
+                            healthConnectManager = healthConnectManager,
                             syncStatus = cloudSyncStatus
                         )
                     }

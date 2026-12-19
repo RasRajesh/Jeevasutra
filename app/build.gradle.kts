@@ -16,8 +16,8 @@ android {
         applicationId = "in.jeevasutra.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.0.13"
+        versionCode = 15
+        versionName = "1.0.14"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -126,6 +126,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
+
+    // AndroidX Health Connect SDK
+    implementation(libs.androidx.health.connect)
 
     // Hardware-backed Biometric Prompt
     implementation(libs.biometric)

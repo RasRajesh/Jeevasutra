@@ -17,6 +17,7 @@ object NavRoutes {
     const val EXTRACTION_REVIEW = "extraction_review/{recordId}"
     const val DOCTOR_VISIT_PACK = "doctor_visit_pack"
     const val VISUAL_HEALTH = "visual_health"
+    const val CONNECTED_HEALTH = "connected_health"
     const val MAIN = "main"
 
     fun extractionReview(recordId: Long) = "extraction_review/$recordId"
