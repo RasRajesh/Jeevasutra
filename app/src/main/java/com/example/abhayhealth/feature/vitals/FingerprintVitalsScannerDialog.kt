@@ -155,7 +155,7 @@ fun FingerprintVitalsScannerDialog(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "To ensure clinical accuracy, JeevaSutra supports real camera PPG pulse scanning, medical-grade Bluetooth devices, and verified manual entries.",
+                                text = "Camera PPG measures optical pulse rate (BPM) only. Note: Touchscreen glass & camera cannot directly measure Blood Pressure (BP) or Blood Glucose. For accurate BP or SpO2, please connect a Bluetooth device or enter verified readings.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

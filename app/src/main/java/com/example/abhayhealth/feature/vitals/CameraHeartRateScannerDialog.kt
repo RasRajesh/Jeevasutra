@@ -378,11 +378,11 @@ fun CameraHeartRateScannerDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "💡 Optical PPG Heart Rate (BPM). For clinical validation, compare against a certified pulse oximeter or ECG device.",
+                                text = "💡 Optical PPG Heart Rate (BPM). Note: Camera optical PPG measures pulse rate (BPM) only and cannot measure Blood Pressure (BP). For accurate Blood Pressure, please use an Omron/A&D cuff-based BP monitor or enter verified readings.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(8.dp)
+                                modifier = Modifier.padding(10.dp)
                             )
                         }
 
