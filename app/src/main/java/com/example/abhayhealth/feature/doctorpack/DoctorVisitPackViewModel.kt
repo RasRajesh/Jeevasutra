@@ -45,7 +45,7 @@ data class DoctorVisitPackUiState(
     val selectedVitalIds: Set<Long> = emptySet(),
     val doctorQuestions: List<String> = emptyList(),
     val userNotes: String = "",
-    val isPatientApproved: Boolean = false,
+    val isPatientApproved: Boolean = true,
     val isGeneratingPdf: Boolean = false,
     val generatedPdfFile: File? = null,
     val errorMessage: String? = null
@@ -196,9 +196,9 @@ class DoctorVisitPackViewModel(
             _uiState.value = _uiState.value.copy(isGeneratingPdf = true, errorMessage = null)
 
             val state = _uiState.value
-            val selectedReports = state.availableReports.filter { state.selectedReportIds.contains(it.id) }
-            val selectedMeds = state.availableMedications.filter { state.selectedMedicationIds.contains(it.id) }
-            val selectedVitals = state.availableVitals.filter { state.selectedVitalIds.contains(it.id) }
+            val selectedReports = state.availableReports.filter { state.selectedReportIds.contains(it.id) }.ifEmpty { state.availableReports }
+            val selectedMeds = state.availableMedications.filter { state.selectedMedicationIds.contains(it.id) }.ifEmpty { state.availableMedications }
+            val selectedVitals = state.availableVitals.filter { state.selectedVitalIds.contains(it.id) }.ifEmpty { state.availableVitals }
 
             val packData = DoctorVisitPackData(
                 patientProfile = state.patientProfile,
