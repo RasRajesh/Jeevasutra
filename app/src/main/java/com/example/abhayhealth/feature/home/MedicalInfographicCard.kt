@@ -240,7 +240,7 @@ fun MedicalInfographicCard(
                                 .background(neonCyan)
                         )
                         Text(
-                            text = "LIVE CLINICAL BIOMETRICS",
+                            text = "PPG OPTICAL TELEMETRY ACTIVE",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,

@@ -123,11 +123,11 @@ fun FingerprintVitalsScannerDialog(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "Vitals Telemetry Hub",
+                                    text = "Photoplethysmography (PPG) Vitals Hub",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
-                                    text = "Verified Clinical Measurements",
+                                    text = "Optical Lens PPG Signal & Clinical Telemetry",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
