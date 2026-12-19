@@ -251,7 +251,7 @@ class HealthMetricsPdfGeneratorTest {
         assertThat(writer.pagesFinished).isEqualTo(writer.pagesStarted.size)
 
         val joinedText = writer.drawnTexts.joinToString("\n")
-        assertThat(joinedText).contains("ABHAY HEALTH")
+        assertThat(joinedText).contains("JEEVASUTRA")
         assertThat(joinedText).contains("Ravi Kumar")
         assertThat(joinedText).contains("BLOOD PRESSURE TREND OVER TIME")
         assertThat(joinedText).contains("BLOOD GLUCOSE TREND OVER TIME")

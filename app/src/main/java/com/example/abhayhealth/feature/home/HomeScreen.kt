@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Box
@@ -210,6 +211,14 @@ fun HomeScreen(
 
 
     val nextPendingMed = remember(todayMedications) { todayMedications.firstOrNull { !it.isTaken } }
+    var hasAutoTriggeredLaunchPopup by remember { mutableStateOf(false) }
+
+    LaunchedEffect(todayMedications) {
+        if (!hasAutoTriggeredLaunchPopup && nextPendingMed != null) {
+            hasAutoTriggeredLaunchPopup = true
+            selectedMedicationForPopup = nextPendingMed
+        }
+    }
 
     LazyColumn(
         modifier = modifier

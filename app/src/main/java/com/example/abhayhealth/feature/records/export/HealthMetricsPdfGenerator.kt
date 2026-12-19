@@ -530,8 +530,8 @@ class HealthMetricsPdfGenerator internal constructor(
             canvas.drawRect(emblemCx - 3.5f, emblemCy - 11f, emblemCx + 3.5f, emblemCy + 11f, fillPaint)
             canvas.drawRect(emblemCx - 11f, emblemCy - 3.5f, emblemCx + 11f, emblemCy + 3.5f, fillPaint)
 
-            canvas.drawText("ABHAY HEALTH", MARGIN_LEFT + 56f, MARGIN_TOP + 27f, titlePaint.apply { textSize = 14.5f })
-            canvas.drawText("Doctor Progress & Health Metrics Summary", MARGIN_LEFT + 56f, MARGIN_TOP + 43f, subtitlePaint)
+            canvas.drawText("JEEVASUTRA", MARGIN_LEFT + 56f, MARGIN_TOP + 27f, titlePaint.apply { textSize = 14.5f })
+            canvas.drawText("JeevaSutra Family Health Intelligence | Doctor Summary", MARGIN_LEFT + 56f, MARGIN_TOP + 43f, subtitlePaint)
             val syncLabel = if (isFromCache) "Cloud Firestore Offline Cache" else "Cloud Firestore Live Sync"
             canvas.drawText("Period: $scopeLabel • $syncLabel", MARGIN_LEFT + 56f, MARGIN_TOP + 57f, subtitlePaint)
 
@@ -554,7 +554,7 @@ class HealthMetricsPdfGenerator internal constructor(
             return MARGIN_TOP + headerHeight + 12f
         } else {
             canvas.drawText(
-                "ABHAY HEALTH — DOCTOR HEALTH METRICS SUMMARY (Continued)",
+                "JEEVASUTRA — DOCTOR HEALTH METRICS SUMMARY (Continued)",
                 MARGIN_LEFT + 14f,
                 MARGIN_TOP + 24f,
                 titlePaint.apply { textSize = 9.5f }
