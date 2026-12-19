@@ -764,7 +764,7 @@ fun HomeScreen(
     if (showCameraPulseScanner) {
         CameraHeartRateScannerDialog(
             onDismissRequest = { showCameraPulseScanner = false },
-            onHeartRateScanned = { bpm ->
+            onHeartRateScanned = { bpm, sys, dia ->
                 viewModel.addVitalReading(
                     type = "HEART_RATE",
                     systolic = null,
@@ -773,6 +773,16 @@ fun HomeScreen(
                     notes = "Camera Optical PPG Pulse Scan",
                     glucoseMgDl = null,
                     heartRateBpm = bpm,
+                    spo2Percent = null
+                )
+                viewModel.addVitalReading(
+                    type = "BLOOD_PRESSURE",
+                    systolic = sys,
+                    diastolic = dia,
+                    weightKg = null,
+                    notes = "Camera Optical PPG Pulse Wave Estimate",
+                    glucoseMgDl = null,
+                    heartRateBpm = null,
                     spo2Percent = null
                 )
             },

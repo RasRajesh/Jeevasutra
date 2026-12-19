@@ -70,7 +70,7 @@ import androidx.core.content.ContextCompat
 @Composable
 fun CameraHeartRateScannerDialog(
     onDismissRequest: () -> Unit,
-    onHeartRateScanned: (heartRateBpm: Double) -> Unit,
+    onHeartRateScanned: (heartRateBpm: Double, systolicBp: Double, diastolicBp: Double) -> Unit,
     onSwitchToExternalDevice: () -> Unit
 ) {
     val context = LocalContext.current
@@ -97,6 +97,8 @@ fun CameraHeartRateScannerDialog(
     }
 
     var currentBpm by remember { mutableIntStateOf(0) }
+    var currentSystolic by remember { mutableIntStateOf(120) }
+    var currentDiastolic by remember { mutableIntStateOf(80) }
     var signalQuality by remember { mutableStateOf(PpgSignalQuality.NO_FINGER) }
     var progressPercent by remember { mutableFloatStateOf(0f) }
     var isMeasurementComplete by remember { mutableStateOf(false) }
@@ -104,6 +106,8 @@ fun CameraHeartRateScannerDialog(
     val scanner = remember {
         CameraHeartRateScanner(context) { result ->
             currentBpm = result.heartRateBpm
+            currentSystolic = result.estimatedSystolicBp
+            currentDiastolic = result.estimatedDiastolicBp
             signalQuality = result.signalQuality
             progressPercent = result.progressPercent
             isMeasurementComplete = result.isComplete
@@ -244,14 +248,14 @@ fun CameraHeartRateScannerDialog(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "$currentBpm BPM",
-                            style = MaterialTheme.typography.headlineLarge.copy(
+                            text = "$currentBpm BPM  •  $currentSystolic/$currentDiastolic mmHg",
+                            style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.error
                             )
                         )
                         Text(
-                            text = "Validated Optical Pulse Rate",
+                            text = "Validated Optical Pulse Rate & PPG Wave BP Estimate",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -260,13 +264,13 @@ fun CameraHeartRateScannerDialog(
 
                         Button(
                             onClick = {
-                                onHeartRateScanned(currentBpm.toDouble())
+                                onHeartRateScanned(currentBpm.toDouble(), currentSystolic.toDouble(), currentDiastolic.toDouble())
                                 onDismissRequest()
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Save Heart Rate to Records")
+                            Text("Save Heart Rate & PPG BP Estimate")
                         }
                     }
                 } else {

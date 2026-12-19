@@ -57,8 +57,9 @@ fun FingerprintVitalsScannerDialog(
     if (showCameraScanner) {
         CameraHeartRateScannerDialog(
             onDismissRequest = { showCameraScanner = false },
-            onHeartRateScanned = { bpm ->
+            onHeartRateScanned = { bpm, sys, dia ->
                 onSaveVital("HEART_RATE", null, null, bpm, null, "Camera Optical PPG Pulse Scan")
+                onSaveVital("BLOOD_PRESSURE", sys, dia, null, null, "Camera Optical PPG Pulse Wave Estimate")
                 showCameraScanner = false
                 onDismissRequest()
             },
