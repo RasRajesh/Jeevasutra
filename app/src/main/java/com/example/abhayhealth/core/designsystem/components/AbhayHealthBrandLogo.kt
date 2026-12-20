@@ -23,8 +23,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.example.abhayhealth.core.designsystem.theme.BodyFontFamily
+import com.example.abhayhealth.core.designsystem.theme.DisplayFontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,7 +58,7 @@ fun AbhayHealthBrandLogo(
             Text(
                 text = "JeevaSutra",
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = DisplayFontFamily,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp
                 ),
@@ -70,7 +71,7 @@ fun AbhayHealthBrandLogo(
                 Text(
                     text = stringResource(id = R.string.app_tagline),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = BodyFontFamily,
                         fontSize = 11.sp
                     ),
                     color = textColor.copy(alpha = 0.75f),
@@ -163,7 +164,7 @@ fun AbhayHealthHeaderBadge(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = DisplayFontFamily,
                     fontWeight = FontWeight.Bold
                 ),
                 color = MaterialTheme.colorScheme.onSurface

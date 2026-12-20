@@ -10,8 +10,8 @@
     <group
         android:pivotX="54"
         android:pivotY="54"
-        android:scaleX="0.74"
-        android:scaleY="0.74">
+        android:scaleX="0.95"
+        android:scaleY="0.95">
 
         <!-- Subtle Ambient Depth Disc inside Outer Ring -->
         <path
