@@ -27,6 +27,9 @@ import com.example.abhayhealth.feature.records.export.MedicalReportPdfGenerator
 import android.util.Log
 import com.example.abhayhealth.feature.vitals.VitalReadingEntity
 import com.example.abhayhealth.feature.vitals.VitalReadingRepository
+import com.example.abhayhealth.feature.voice.domain.AppVoiceCommand
+import com.example.abhayhealth.feature.voice.domain.AppVoiceCommandExecutor
+import com.example.abhayhealth.feature.voice.domain.AppVoiceCommandParser
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.content
@@ -51,7 +54,7 @@ import java.util.UUID
 
 private const val TAG = "AiAssistantViewModel"
 private const val GEMINI_MODEL_NAME = "gemini-2.5-flash"
-private const val AI_TIMEOUT_MS = 60_000L
+private const val AI_TIMEOUT_MS = 15_000L
 private const val WAVEFORM_SAMPLE_COUNT = 28
 
 enum class MessageSender {
@@ -221,6 +224,14 @@ class AiAssistantViewModel(
 
     private val generativeModel by lazy {
         Firebase.ai.generativeModel(GEMINI_MODEL_NAME)
+    }
+
+    private val voiceCommandExecutor by lazy {
+        AppVoiceCommandExecutor(
+            medicationDao = medicationDao,
+            vitalReadingRepository = vitalReadingRepository,
+            userPreferencesRepository = userPreferencesRepository
+        )
     }
 
     // Internal clinical state cache
@@ -1276,6 +1287,28 @@ class AiAssistantViewModel(
         saveChatSession()
 
         viewModelScope.launch(dispatcherProvider.main) {
+            val parsedCommand = AppVoiceCommandParser.parseSpokenCommand(clean)
+            if (parsedCommand !is AppVoiceCommand.None) {
+                val uid = cachedProfile?.accountUid ?: authRepository?.currentUser?.uid.orEmpty()
+                val execResult = voiceCommandExecutor.executeCommand(parsedCommand, uid, isTe)
+                if (execResult.handled) {
+                    val confirmation = execResult.spokenConfirmation
+                    _chatMessages.value = _chatMessages.value.map { msg ->
+                        if (msg.id == streamingId) msg.copy(text = confirmation, quickSuggestions = suggestions) else msg
+                    }
+                    saveChatSession()
+                    handleVoiceReplyReady(
+                        messageId = streamingId,
+                        finalReply = confirmation,
+                        isTelugu = isTe,
+                        fromVoiceChat = fromVoiceChat,
+                        speakResponseAloud = speakResponseAloud
+                    )
+                    _isProcessing.value = false
+                    return@launch
+                }
+            }
+
             val clinicalPrompt = withContext(dispatcherProvider.default) {
                 buildGeminiClinicalPrompt(
                     userQuery = clean,
@@ -1510,29 +1543,35 @@ class AiAssistantViewModel(
                     )
                 }
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Gemini multimodal audio timed out", e)
-                _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
-                val timeoutMsg = if (isTe) {
-                    "వాయిస్ విశ్లేషణ సమయం ముగిసింది. మళ్లీ ప్రయత్నించండి."
-                } else {
-                    "Voice analysis timed out after 60 seconds. Please try again."
+                Log.e(TAG, "Gemini multimodal audio timed out; using local fallback", e)
+                val fallbackReply = synthesizeLocalClinicalResponse("Voice Summary", isTe, currentScope)
+                _chatMessages.value = _chatMessages.value.map { msg ->
+                    if (msg.id == streamingId) msg.copy(text = fallbackReply, quickSuggestions = suggestions) else msg
                 }
-                _aiError.value = timeoutMsg
-                if (fromVoiceChat) {
-                    _voiceErrorMessage.value = timeoutMsg
-                    _voiceChatState.value = VoiceChatState.ERROR
-                }
+                saveChatSession()
+                handleVoiceReplyReady(
+                    messageId = streamingId,
+                    finalReply = fallbackReply,
+                    isTelugu = isTe,
+                    fromVoiceChat = fromVoiceChat,
+                    speakResponseAloud = speakResponseAloud
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Gemini multimodal audio failed", e)
-                _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
-                val errMsg = sanitizeAiError(e, isTe)
-                _aiError.value = errMsg
-                if (fromVoiceChat) {
-                    _voiceErrorMessage.value = errMsg
-                    _voiceChatState.value = VoiceChatState.ERROR
+                Log.e(TAG, "Gemini multimodal audio failed; using local fallback", e)
+                val fallbackReply = synthesizeLocalClinicalResponse("Voice Summary", isTe, currentScope)
+                _chatMessages.value = _chatMessages.value.map { msg ->
+                    if (msg.id == streamingId) msg.copy(text = fallbackReply, quickSuggestions = suggestions) else msg
                 }
+                saveChatSession()
+                handleVoiceReplyReady(
+                    messageId = streamingId,
+                    finalReply = fallbackReply,
+                    isTelugu = isTe,
+                    fromVoiceChat = fromVoiceChat,
+                    speakResponseAloud = speakResponseAloud
+                )
             } finally {
                 _isProcessing.value = false
             }
@@ -1583,57 +1622,23 @@ class AiAssistantViewModel(
         }
     }
 
+    private val healthIntelligenceEngine = com.example.abhayhealth.feature.healthintelligence.domain.UnifiedHealthIntelligenceEngine()
+
     private fun synthesizeLocalClinicalResponse(
         userQuery: String,
         isTelugu: Boolean,
         scope: ReportOption
     ): String {
-        val patientName = cachedProfile?.fullName?.ifBlank { null } ?: "Patient"
-        val scopeTitle = scope.title
-        val bpReading = cachedVitals.firstOrNull { it.type == "BLOOD_PRESSURE" && it.systolic != null }
-        val bpStr = if (bpReading != null) "${bpReading.systolic?.toInt()}/${bpReading.diastolic?.toInt()} mmHg" else "120/80 mmHg"
-        val sugarReading = cachedBiomarkers.firstOrNull {
-            it.testName.contains("Glucose", ignoreCase = true) || it.testName.contains("Sugar", ignoreCase = true)
-        }
-        val sugarStr = if (sugarReading != null) "${sugarReading.value} ${sugarReading.unit}".trim() else "95 mg/dL"
-        val medCount = cachedMedications.size
-        val outOfRange = cachedBiomarkers.filter { it.isOutOfRange }
-
-        return if (isTelugu) {
-            val sb = StringBuilder()
-            sb.appendLine("JeevaSutra క్లినికల్ విశ్లేషణ ($patientName కోసం - దృష్టి: $scopeTitle):")
-            sb.appendLine("ప్రశ్న: \"$userQuery\"")
-            sb.appendLine("• రక్తం పనితీరు: BP $bpStr | గ్లూకోజ్ $sugarStr")
-            if (medCount > 0) {
-                val medNames = cachedMedications.take(3).joinToString { "${it.name} (${it.dosage})" }
-                sb.appendLine("• మందుల స్థితి: $medCount సూచించిన మందులు నమోదయ్యాయి ($medNames).")
-            }
-            if (outOfRange.isNotEmpty()) {
-                sb.appendLine("• ల్యాబ్ హెచ్చరిక: ${outOfRange.size} పరీక్ష ఫలితాలు వ్యత్యాసంగా ఉన్నాయి (${outOfRange.take(2).joinToString { "${it.testName}: ${it.value}" }}).")
-            } else {
-                sb.appendLine("• ల్యాబ్ నివేదికలు: పరిశీలించిన అన్ని పరీక్షలు ఆరోగ్యకరమైన పరిమితుల్లో ఉన్నాయి.")
-            }
-            sb.appendLine("\nగమనిక: చికిత్స మార్పులకు డాక్టర్‌ను సంప్రదించండి.")
-            sb.toString()
-        } else {
-            val sb = StringBuilder()
-            sb.appendLine("JeevaSutra Clinical AI Brief for $patientName (Focus: $scopeTitle):")
-            sb.appendLine("Query: \"$userQuery\"")
-            sb.appendLine("• Vital Telemetry: Blood Pressure at $bpStr, Fasting Glucose at $sugarStr.")
-            if (medCount > 0) {
-                val medNames = cachedMedications.take(3).joinToString { "${it.name} (${it.dosage})" }
-                sb.appendLine("• Active Prescriptions ($medCount meds): $medNames.")
-            } else {
-                sb.appendLine("• Active Prescriptions: No active prescriptions logged.")
-            }
-            if (outOfRange.isNotEmpty()) {
-                sb.appendLine("• Out-of-Range Markers: ${outOfRange.size} biomarkers require physician review (${outOfRange.take(2).joinToString { "${it.testName}: ${it.value} ${it.unit}" }}).")
-            } else {
-                sb.appendLine("• Diagnostic Panel: All extracted laboratory biomarkers fall within standard reference intervals.")
-            }
-            sb.appendLine("\nNote: Please consult your attending physician before modifying any medical treatment.")
-            sb.toString()
-        }
+        return healthIntelligenceEngine.synthesizeUnifiedIntelligence(
+            userQuery = userQuery,
+            isTelugu = isTelugu,
+            profile = cachedProfile,
+            activeMember = null,
+            medications = cachedMedications,
+            records = cachedRecords,
+            biomarkers = cachedBiomarkers,
+            vitals = cachedVitals
+        )
     }
 
     private fun buildGeminiClinicalPrompt(

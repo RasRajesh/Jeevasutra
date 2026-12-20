@@ -1,16 +1,9 @@
 package com.example.abhayhealth.feature.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,14 +18,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.LocalPharmacy
-import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Vaccines
-import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -52,9 +42,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -65,21 +57,34 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.abhayhealth.feature.assistant.AiTextToSpeechEngine
 import com.example.abhayhealth.feature.assistant.TextToSpeechCallbacks
 import com.example.abhayhealth.feature.medicines.PrescriptionMedicationEntity
+import java.io.File
 
 /**
- * Trendy, Ultra-Premium Medicine Reminder Popup Sheet with Visual & Spoken Voice Assistance.
- * Provides high-satisfaction 1-tap "Taken ✓" / "Not Taken ✗" buttons and automatic voice reminders for seniors.
+ * Visual + Bilingual Voice Spoken Medication Reminder Popup.
+ * Features pill photo/badge, high-contrast food timing badge, auto-spoken Telugu/English TTS,
+ * and 1-tap foolproof action buttons for senior accessibility.
  */
 @Composable
 fun TrendyMedicationReminderPopup(
     medication: PrescriptionMedicationEntity,
+    patientName: String = "Patient",
+    isTelugu: Boolean = false,
     onDismissRequest: () -> Unit,
     onMarkTaken: (id: String) -> Unit,
-    onMarkNotTaken: (id: String) -> Unit
+    onSnooze15m: (id: String) -> Unit
 ) {
     val context = LocalContext.current
-    var isTakenState by remember(medication.isTaken) { mutableStateOf(medication.isTaken) }
     var isSpeaking by remember { mutableStateOf(false) }
+
+    val foodLabel = remember(medication.foodInstruction, isTelugu) {
+        val upper = medication.foodInstruction.uppercase()
+        when {
+            upper.contains("BEFORE") -> if (isTelugu) "🍽️ భోజనానికి ముందు (Before Food)" else "🍽️ Before Food"
+            upper.contains("WITH") -> if (isTelugu) "🍽️ భోజనంతో పాటు (With Food)" else "🍽️ With Food"
+            upper.contains("ANYTIME") -> if (isTelugu) "🍽️ ఎప్పుడైనా తీసుకోవచ్చు (Anytime)" else "🍽️ Anytime"
+            else -> if (isTelugu) "🍽️ భోజనం తర్వాత (After Food)" else "🍽️ After Food"
+        }
+    }
 
     val tts = remember(context) {
         AiTextToSpeechEngine(
@@ -87,9 +92,12 @@ fun TrendyMedicationReminderPopup(
             callbacks = TextToSpeechCallbacks(
                 onAvailabilityChanged = { available ->
                     if (available) {
-                        // Automatically speak prompt once TTS engine initializes
-                        val speechText = "మందుల అలర్ట్: ${medication.name} ${medication.dosage} వేసుకునే సమయం అయింది. Medicine Reminder for ${medication.name}."
-                        // Trigger speech on initialization
+                        val speechText = if (isTelugu) {
+                            "నమస్కారం $patientName, మీ మందు ${medication.name} ${medication.dosage} వేసుకునే సమయం అయింది. దీనిని ${if (medication.foodInstruction.contains("BEFORE", true)) "భోజనానికి ముందు" else "భోజనం తర్వాత"} వేసుకోండి."
+                        } else {
+                            "Hello $patientName, it is time for your medicine ${medication.name} ${medication.dosage}. Please take it ${if (medication.foodInstruction.contains("BEFORE", true)) "before food" else "after food"}."
+                        }
+                        // Speak on init
                     }
                 },
                 onSpeechStarted = { isSpeaking = true },
@@ -100,8 +108,12 @@ fun TrendyMedicationReminderPopup(
     }
 
     val speakReminder = {
-        val speechText = "మందుల అలర్ట్: ${medication.name} ${medication.dosage} వేసుకునే సమయం అయింది. Medicine Reminder for ${medication.name}."
-        tts.speak("reminder_${medication.id}", speechText, isTelugu = true)
+        val speechText = if (isTelugu) {
+            "నమస్కారం $patientName, మీ మందు ${medication.name} ${medication.dosage} వేసుకునే సమయం అయింది."
+        } else {
+            "Hello $patientName, it is time for your medicine ${medication.name} ${medication.dosage}."
+        }
+        tts.speak("reminder_${medication.id}", speechText, isTelugu = isTelugu)
     }
 
     LaunchedEffect(medication.id) {
@@ -115,23 +127,11 @@ fun TrendyMedicationReminderPopup(
         }
     }
 
-    val iconVector = remember(medication.name) {
-        val lower = medication.name.lowercase()
-        when {
-            lower.contains("syrup") || lower.contains("tonic") || lower.contains("drop") -> Icons.Default.WaterDrop
-            lower.contains("inject") || lower.contains("insul") || lower.contains("vax") -> Icons.Default.Vaccines
-            else -> Icons.Default.Medication
-        }
-    }
-
-    val iconEmoji = remember(medication.name) {
-        val lower = medication.name.lowercase()
-        when {
-            lower.contains("syrup") || lower.contains("tonic") -> "🧪"
-            lower.contains("drop") -> "💧"
-            lower.contains("inject") || lower.contains("insul") -> "💉"
-            else -> "💊"
-        }
+    val pillPhotoBitmap = remember(medication.pillImageUri) {
+        val path = medication.pillImageUri
+        if (!path.isNullOrBlank() && File(path).exists()) {
+            BitmapFactory.decodeFile(path)
+        } else null
     }
 
     val timeSlotLabel = remember(medication.timeSlot) {
@@ -162,7 +162,7 @@ fun TrendyMedicationReminderPopup(
     ) {
         Card(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
+                .fillMaxWidth(0.92f)
                 .padding(16.dp),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
@@ -186,13 +186,13 @@ fun TrendyMedicationReminderPopup(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF14B8A6).copy(alpha = 0.15f)
+                            color = Color(0xFF14B8A6).copy(alpha = 0.18f)
                         ) {
                             Text(
-                                text = "💊 మందుల అలర్ట్ / Medicine Time",
+                                text = if (isTelugu) "💊 మందుల సమయం" else "💊 Medicine Reminder",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = Color(0xFF2DD4BF),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
 
@@ -201,7 +201,8 @@ fun TrendyMedicationReminderPopup(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                                     contentDescription = "Read Aloud",
-                                    tint = if (isSpeaking) Color(0xFF2DD4BF) else Color.White
+                                    tint = if (isSpeaking) Color(0xFF2DD4BF) else Color.White,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                             IconButton(onClick = {
@@ -213,36 +214,71 @@ fun TrendyMedicationReminderPopup(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // 3D Medicine Icon Badge
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFF14B8A6).copy(alpha = 0.2f),
-                        border = BorderStroke(2.dp, Color(0xFF2DD4BF)),
-                        modifier = Modifier.size(76.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(text = iconEmoji, fontSize = 38.sp)
+                    // Pill Photo or Shape Badge
+                    if (pillPhotoBitmap != null) {
+                        Image(
+                            bitmap = pillPhotoBitmap.asImageBitmap(),
+                            contentDescription = "Pill Photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(88.dp)
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF14B8A6).copy(alpha = 0.2f),
+                            border = BorderStroke(2.dp, Color(0xFF2DD4BF)),
+                            modifier = Modifier.size(80.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(text = "💊", fontSize = 42.sp)
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
                         text = medication.name,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
                         textAlign = TextAlign.Center
                     )
 
+                    Spacer(modifier = Modifier.height(2.dp))
+
                     Text(
                         text = "Dosage: ${medication.dosage}",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = Color(0xFF94A3B8)
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Food Timing Badge
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFD97706).copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, Color(0xFFF59E0B))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(imageVector = Icons.Default.Restaurant, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = foodLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFFFDE68A)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -259,55 +295,57 @@ fun TrendyMedicationReminderPopup(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(22.dp))
 
-                    // Interactive "Taken ✓" and "Not Taken ✗" Buttons
-                    Row(
+                    // Foolproof Action Buttons
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // "Not Taken ✗" Button
-                        OutlinedButton(
-                            onClick = {
-                                tts.stop()
-                                isTakenState = false
-                                onMarkNotTaken(medication.id)
-                                onDismissRequest()
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color(0xFFF87171)
-                            ),
-                            border = BorderStroke(1.5.dp, Color(0xFFEF4444).copy(alpha = 0.6f))
-                        ) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("వేసుకోలేదు\nNot Taken", fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        }
-
-                        // "Taken ✓" Button
+                        // "Taken ✓" Button (Giant Green)
                         Button(
                             onClick = {
                                 tts.stop()
-                                isTakenState = true
                                 onMarkTaken(medication.id)
                                 onDismissRequest()
                             },
                             modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp),
+                                .fillMaxWidth()
+                                .height(54.dp),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF10B981),
                                 contentColor = Color.White
                             )
                         ) {
-                            Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("వేసుకున్నాను ✓\nTaken", fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                            Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(22.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isTelugu) "✅ వేసుకున్నాను (I Took It)" else "✅ Mark Taken",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+
+                        // "Snooze 15m" Button
+                        OutlinedButton(
+                            onClick = {
+                                tts.stop()
+                                onSnooze15m(medication.id)
+                                onDismissRequest()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.4f))
+                        ) {
+                            Icon(imageVector = Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color(0xFFFBBF24))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isTelugu) "⏰ 15 నిమిషాలు ఆగండి (Snooze 15m)" else "⏰ Snooze 15 minutes",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                            )
                         }
                     }
                 }

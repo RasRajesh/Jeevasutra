@@ -16,11 +16,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -61,6 +63,8 @@ fun AddVitalReadingDialog(
         diastolic: Double?,
         weightKg: Double?,
         glucoseMgDl: Double?,
+        heartRateBpm: Double?,
+        spo2Percent: Double?,
         notes: String
     ) -> Unit
 ) {
@@ -69,6 +73,8 @@ fun AddVitalReadingDialog(
     var diastolicInput by remember { mutableStateOf("") }
     var glucoseInput by remember { mutableStateOf("") }
     var weightInput by remember { mutableStateOf("") }
+    var hrInput by remember { mutableStateOf("") }
+    var spo2Input by remember { mutableStateOf("") }
     var selectedContextTag by remember { mutableStateOf("Fasting") }
     var notesInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -76,14 +82,16 @@ fun AddVitalReadingDialog(
     val sys = systolicInput.toDoubleOrNull()
     val dia = diastolicInput.toDoubleOrNull()
     val glucose = glucoseInput.toDoubleOrNull()
+    val hr = hrInput.toDoubleOrNull()
+    val spo2 = spo2Input.toDoubleOrNull()
 
     // Live Clinical Status Badge Calculation
-    val (statusLabel, statusColor) = remember(selectedType, sys, dia, glucose, selectedContextTag) {
+    val (statusLabel, statusColor) = remember(selectedType, sys, dia, glucose, hr, spo2, selectedContextTag) {
         when (selectedType) {
             VitalType.BLOOD_PRESSURE -> {
                 if (sys != null && dia != null) {
                     when {
-                        sys < 120 && dia < 80 -> Pair("✓ Optimal Blood Pressure (සාధారణం)", Color(0xFF10B981))
+                        sys < 120 && dia < 80 -> Pair("✓ Optimal Blood Pressure (సాధారణం)", Color(0xFF10B981))
                         sys in 120.0..129.0 && dia < 80 -> Pair("⚠️ Elevated Blood Pressure", Color(0xFFF59E0B))
                         sys in 130.0..139.0 || dia in 80.0..89.0 -> Pair("⚠️ Stage 1 Hypertension (జాగ్రత్త)", Color(0xFFF97316))
                         sys >= 140 || dia >= 90 -> Pair("🚨 Stage 2 Hypertension (డాక్టర్‌ను సంప్రదించండి)", Color(0xFFEF4444))
@@ -104,6 +112,24 @@ fun AddVitalReadingDialog(
                 } else Pair("Enter Blood Glucose mg/dL", Color.Gray)
             }
             VitalType.WEIGHT -> Pair("Enter Weight in Kilograms (kg)", Color.Gray)
+            VitalType.HEART_RATE -> {
+                if (hr != null) {
+                    when {
+                        hr in 60.0..100.0 -> Pair("✓ Normal Resting Heart Rate (60-100 BPM)", Color(0xFF10B981))
+                        hr < 60 -> Pair("⚠️ Bradycardia - Low Heart Rate (<60 BPM)", Color(0xFFF59E0B))
+                        else -> Pair("⚠️ Tachycardia - Elevated Heart Rate (>100 BPM)", Color(0xFFEF4444))
+                    }
+                } else Pair("Enter Heart Rate / Pulse (BPM)", Color.Gray)
+            }
+            VitalType.OXYGEN_SATURATION -> {
+                if (spo2 != null) {
+                    when {
+                        spo2 >= 95.0 -> Pair("✓ Normal Oxygen Saturation (95-100%)", Color(0xFF10B981))
+                        spo2 in 90.0..94.0 -> Pair("⚠️ Mild Hypoxia - Monitor Closely (90-94%)", Color(0xFFF59E0B))
+                        else -> Pair("🚨 Low Oxygen Saturation (<90% - Seek Clinical Care)", Color(0xFFEF4444))
+                    }
+                } else Pair("Enter SpO2 Oxygen Saturation (%)", Color.Gray)
+            }
         }
     }
 
@@ -156,6 +182,40 @@ fun AddVitalReadingDialog(
                         label = { Text(stringResource(id = R.string.vitals_metric_glucose)) },
                         leadingIcon = {
                             Icon(imageVector = Icons.Default.Bloodtype, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    )
+
+                    FilterChip(
+                        selected = selectedType == VitalType.HEART_RATE,
+                        onClick = {
+                            selectedType = VitalType.HEART_RATE
+                            errorMessage = null
+                        },
+                        label = { Text("Heart Rate") },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Default.MonitorHeart, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    )
+
+                    FilterChip(
+                        selected = selectedType == VitalType.OXYGEN_SATURATION,
+                        onClick = {
+                            selectedType = VitalType.OXYGEN_SATURATION
+                            errorMessage = null
+                        },
+                        label = { Text("SpO2") },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Default.Air, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -268,6 +328,34 @@ fun AddVitalReadingDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                    VitalType.HEART_RATE -> {
+                        OutlinedTextField(
+                            value = hrInput,
+                            onValueChange = {
+                                hrInput = it
+                                errorMessage = null
+                            },
+                            label = { Text("Heart Rate / Pulse (30–220 BPM)") },
+                            placeholder = { Text("e.g. 72") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    VitalType.OXYGEN_SATURATION -> {
+                        OutlinedTextField(
+                            value = spo2Input,
+                            onValueChange = {
+                                spo2Input = it
+                                errorMessage = null
+                            },
+                            label = { Text("SpO2 Oxygen Saturation (50–100%)") },
+                            placeholder = { Text("e.g. 98") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     VitalType.WEIGHT -> {
                         OutlinedTextField(
                             value = weightInput,
@@ -320,7 +408,7 @@ fun AddVitalReadingDialog(
                                 errorMessage = "Please enter a valid diastolic pressure (40–180 mmHg)."
                                 return@Button
                             }
-                            onSaveReading(selectedType, sysVal, diaVal, null, null, notesInput.trim().ifBlank { "BP Check" })
+                            onSaveReading(selectedType, sysVal, diaVal, null, null, null, null, notesInput.trim().ifBlank { "BP Check" })
                         }
                         VitalType.BLOOD_GLUCOSE -> {
                             val gVal = glucoseInput.toDoubleOrNull()
@@ -329,7 +417,23 @@ fun AddVitalReadingDialog(
                                 return@Button
                             }
                             val combinedNotes = "$selectedContextTag ${notesInput.trim()}".trim()
-                            onSaveReading(selectedType, null, null, null, gVal, combinedNotes)
+                            onSaveReading(selectedType, null, null, null, gVal, null, null, combinedNotes)
+                        }
+                        VitalType.HEART_RATE -> {
+                            val hrVal = hrInput.toDoubleOrNull()
+                            if (hrVal == null || hrVal !in 30.0..220.0) {
+                                errorMessage = "Please enter a valid pulse / heart rate (30–220 BPM)."
+                                return@Button
+                            }
+                            onSaveReading(selectedType, null, null, null, null, hrVal, null, notesInput.trim().ifBlank { "Pulse Check" })
+                        }
+                        VitalType.OXYGEN_SATURATION -> {
+                            val spo2Val = spo2Input.toDoubleOrNull()
+                            if (spo2Val == null || spo2Val !in 50.0..100.0) {
+                                errorMessage = "Please enter a valid SpO2 level (50–100%)."
+                                return@Button
+                            }
+                            onSaveReading(selectedType, null, null, null, null, null, spo2Val, notesInput.trim().ifBlank { "SpO2 Check" })
                         }
                         VitalType.WEIGHT -> {
                             val wVal = weightInput.toDoubleOrNull()
@@ -337,7 +441,7 @@ fun AddVitalReadingDialog(
                                 errorMessage = "Please enter a valid weight (10–300 kg)."
                                 return@Button
                             }
-                            onSaveReading(selectedType, null, null, wVal, null, notesInput.trim().ifBlank { "Weight Check" })
+                            onSaveReading(selectedType, null, null, wVal, null, null, null, notesInput.trim().ifBlank { "Weight Check" })
                         }
                     }
                 },

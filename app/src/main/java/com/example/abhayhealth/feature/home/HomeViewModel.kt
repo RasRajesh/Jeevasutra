@@ -880,7 +880,9 @@ class HomeViewModel(
         diastolic: Double?,
         weightKg: Double?,
         notes: String,
-        glucoseMgDl: Double? = null
+        glucoseMgDl: Double? = null,
+        heartRateBpm: Double? = null,
+        spo2Percent: Double? = null
     ) {
         viewModelScope.launch(dispatcherProvider.io) {
             val uid = getEffectiveAccountUid() ?: return@launch
@@ -891,6 +893,8 @@ class HomeViewModel(
                 diastolic = diastolic,
                 weightKg = weightKg,
                 glucoseMgDl = glucoseMgDl,
+                heartRateBpm = heartRateBpm,
+                spo2Percent = spo2Percent,
                 timestamp = System.currentTimeMillis(),
                 notes = notes
             )

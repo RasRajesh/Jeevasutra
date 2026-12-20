@@ -106,8 +106,8 @@ fun TrendsScreen(
         AddVitalReadingDialog(
             initialMetric = initialVitalMetric,
             onDismissRequest = { viewModel.dismissAddVitalDialog() },
-            onSaveReading = { type, systolic, diastolic, weightKg, glucoseMgDl, notes ->
-                viewModel.logDashboardVital(type, systolic, diastolic, weightKg, glucoseMgDl, notes)
+            onSaveReading = { type, systolic, diastolic, weightKg, glucoseMgDl, heartRateBpm, spo2Percent, notes ->
+                viewModel.logDashboardVital(type, systolic, diastolic, weightKg, glucoseMgDl, heartRateBpm, spo2Percent, notes)
             }
         )
     }

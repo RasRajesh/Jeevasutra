@@ -34,6 +34,8 @@ import com.example.abhayhealth.feature.auth.EnterPhoneScreen
 import com.example.abhayhealth.feature.auth.VerifyOtpScreen
 import com.example.abhayhealth.feature.doctorpack.DoctorVisitPackViewModel
 import com.example.abhayhealth.feature.home.HomeViewModel
+import com.example.abhayhealth.feature.visualhealth.data.VisualHealthRepositoryImpl
+import com.example.abhayhealth.feature.visualhealth.presentation.VisualHealthViewModel
 import com.example.abhayhealth.feature.me.MeViewModel
 import com.example.abhayhealth.feature.medicines.MedicinesViewModel
 import com.example.abhayhealth.feature.onboarding.OnboardingViewModel
@@ -356,7 +358,8 @@ fun AbhayHealthApp(
                             vitalReadingRepository,
                             patientProfileRepository,
                             familyMemberRepository,
-                            authRepository
+                            authRepository,
+                            firestoreHealthRepository
                         ) {
                             DoctorVisitPackViewModel(
                                 medicalRecordRepository = medicalRecordRepository,
@@ -364,6 +367,36 @@ fun AbhayHealthApp(
                                 vitalReadingRepository = vitalReadingRepository,
                                 patientProfileRepository = patientProfileRepository,
                                 familyMemberRepository = familyMemberRepository,
+                                authRepository = authRepository,
+                                firestoreHealthRepository = firestoreHealthRepository
+                            )
+                        }
+                        val visualHealthRepository = remember(medicalRecordDatabase) {
+                            VisualHealthRepositoryImpl(medicalRecordDatabase.visualHealthDao())
+                        }
+                        val visualHealthViewModel = remember(
+                            visualHealthRepository,
+                            authRepository
+                        ) {
+                            VisualHealthViewModel(
+                                visualHealthRepository = visualHealthRepository,
+                                authRepository = authRepository
+                            )
+                        }
+                        val healthConnectManager = remember(appContext) {
+                            com.example.abhayhealth.feature.healthconnect.HealthConnectManager(appContext)
+                        }
+                        val healthTelemetryRepository = remember(medicalRecordDatabase) {
+                            com.example.abhayhealth.feature.telemetry.data.HealthTelemetryRepositoryImpl(medicalRecordDatabase.healthTelemetryDao())
+                        }
+                        val connectedHealthViewModel = remember(
+                            healthConnectManager,
+                            healthTelemetryRepository,
+                            authRepository
+                        ) {
+                            com.example.abhayhealth.feature.telemetry.presentation.ConnectedHealthViewModel(
+                                healthConnectManager = healthConnectManager,
+                                telemetryRepository = healthTelemetryRepository,
                                 authRepository = authRepository
                             )
                         }
@@ -383,6 +416,9 @@ fun AbhayHealthApp(
                             pinLoginViewModel = pinLoginViewModel,
                             aiAssistantViewModel = aiAssistantViewModel,
                             doctorVisitPackViewModel = doctorVisitPackViewModel,
+                            visualHealthViewModel = visualHealthViewModel,
+                            connectedHealthViewModel = connectedHealthViewModel,
+                            healthConnectManager = healthConnectManager,
                             syncStatus = cloudSyncStatus
                         )
                     }

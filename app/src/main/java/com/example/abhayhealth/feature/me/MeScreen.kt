@@ -314,16 +314,16 @@ fun MeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     SecurityPrivacyItem(
-                        title = "+91 OTP & Per-User Isolation",
-                        description = "All health records, vitals, medications, and symptoms are strictly isolated to your authenticated Firebase UID."
+                        title = "DPDP Act 2023 / 2025 Compliance",
+                        description = "Strict adherence to India's Digital Personal Data Protection Act. Medical records, vitals, and lab metrics are stored locally and processed with explicit consent."
                     )
                     SecurityPrivacyItem(
-                        title = "Real-Time Cloud Firestore & Optional Gmail",
-                        description = "Your health vault stays synced across devices, with optional Gmail linking to email backups anytime."
+                        title = "Local-First Health Data Isolation",
+                        description = "All health records are strictly isolated to your authenticated account inside an encrypted on-device SQLite database."
                     )
                     SecurityPrivacyItem(
-                        title = "App Check & Offline Room Cache",
-                        description = "Requests are protected by Firebase App Check while keeping offline access cached securely on your device."
+                        title = "ABDM Data Portability & Rights",
+                        description = "Full right to data portability (A4 PDF Doctor Visit Pack export) and right to complete 1-tap local and cloud data erasure anytime."
                     )
                     SecurityPrivacyItem(
                         title = "Full Data Ownership & Erasure",

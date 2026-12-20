@@ -16,10 +16,14 @@ android {
         applicationId = "in.jeevasutra.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.0.11"
+        versionCode = 15
+        versionName = "1.0.14"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     androidResources {
@@ -28,7 +32,13 @@ android {
 
     bundle {
         language {
-            enableSplit = false
+            enableSplit = true
+        }
+        density {
+            enableSplit = true
+        }
+        abi {
+            enableSplit = true
         }
     }
 
@@ -126,6 +136,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
+
+    // AndroidX Health Connect SDK
+    implementation(libs.androidx.health.connect)
 
     // Hardware-backed Biometric Prompt
     implementation(libs.biometric)

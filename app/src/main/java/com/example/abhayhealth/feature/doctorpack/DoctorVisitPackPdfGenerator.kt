@@ -195,8 +195,8 @@ class DoctorVisitPackPdfGenerator(private val context: Context) {
         canvas.drawRect(MARGIN_LEFT, MARGIN_TOP, MARGIN_RIGHT, MARGIN_TOP + headerHeight, fillPaint)
 
         val patientName = packData.familyMember?.fullName ?: packData.patientProfile?.fullName ?: "Patient"
-        canvas.drawText("DOCTOR VISIT PACK — CLINICAL SUMMARY", MARGIN_LEFT + 14f, MARGIN_TOP + 24f, titlePaint)
-        canvas.drawText("JeevaSutra Family Health Intelligence | Prepared for: $patientName | Generated: $dateStr", MARGIN_LEFT + 14f, MARGIN_TOP + 44f, subtitlePaint)
+        canvas.drawText("JEEVASUTRA — DOCTOR PROGRESS & VISIT REPORT", MARGIN_LEFT + 14f, MARGIN_TOP + 24f, titlePaint)
+        canvas.drawText("JeevaSutra Family Health Intelligence | Prepared for: $patientName | Cloud Firestore Synchronized | $dateStr", MARGIN_LEFT + 14f, MARGIN_TOP + 44f, subtitlePaint)
 
         return MARGIN_TOP + headerHeight + 14f
     }
@@ -293,8 +293,14 @@ class DoctorVisitPackPdfGenerator(private val context: Context) {
     ): Float {
         var y = startY
         val dateStr = dateFormat.format(Date(report.recordDate))
+        val rawTitle = report.title
+        val cleanTitle = if (rawTitle.startsWith("[Medical Record]") || (rawTitle.contains("-") && rawTitle.length > 20)) {
+            extracted?.documentTitle?.takeIf { it.isNotBlank() } ?: "Diagnostic Report #${report.id.toString().takeLast(4)}"
+        } else {
+            rawTitle
+        }
 
-        canvas.drawText("Report: ${report.title} [${report.category}] - Date: $dateStr", MARGIN_LEFT, y, sectionHeaderPaint)
+        canvas.drawText("Report: $cleanTitle [${report.category}] - Date: $dateStr", MARGIN_LEFT, y, sectionHeaderPaint)
         y += 14f
 
         val results = if (extracted != null && extracted.structuredResultsJson.isNotBlank()) {

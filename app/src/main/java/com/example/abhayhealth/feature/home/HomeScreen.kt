@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Box
@@ -38,10 +39,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Info
@@ -49,6 +52,8 @@ import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timeline
@@ -115,7 +120,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onAddRecordClick: () -> Unit = {},
     onOpenHealthDashboard: () -> Unit = {},
-    onOpenDoctorVisitPack: () -> Unit = {}
+    onOpenDoctorVisitPack: () -> Unit = {},
+    onOpenVisualHealth: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showManualAddVitalDialog by remember { mutableStateOf(false) }
@@ -147,7 +153,7 @@ fun HomeScreen(
 
     val latestBp = remember(vitalReadings, extractedBiomarkers) {
         val bp = vitalReadings
-            .filter { it.type == VitalType.BLOOD_PRESSURE.name && it.systolic != null && it.diastolic != null }
+            .filter { (it.type == VitalType.BLOOD_PRESSURE.name || it.type == "BLOOD_PRESSURE" || it.type == "BP") && it.systolic != null && it.diastolic != null }
             .maxByOrNull { it.timestamp }
         if (bp != null) {
             "${bp.systolic?.toInt()}/${bp.diastolic?.toInt()} mmHg"
@@ -160,7 +166,7 @@ fun HomeScreen(
     }
     val latestSugar = remember(vitalReadings, extractedBiomarkers) {
         val glu = vitalReadings
-            .filter { it.type == VitalType.BLOOD_GLUCOSE.name && it.glucoseMgDl != null }
+            .filter { (it.type == VitalType.BLOOD_GLUCOSE.name || it.type == "BLOOD_GLUCOSE" || it.type == "GLUCOSE") && it.glucoseMgDl != null }
             .maxByOrNull { it.timestamp }
         if (glu != null) {
             "${glu.glucoseMgDl?.toInt()} mg/dL"
@@ -173,10 +179,11 @@ fun HomeScreen(
     }
     val latestHr = remember(extractedBiomarkers, vitalReadings) {
         val hrReading = vitalReadings
-            .filter { it.type == "HEART_RATE" && it.systolic != null }
+            .filter { (it.type == VitalType.HEART_RATE.name || it.type == "HEART_RATE" || it.type == "PULSE") && (it.heartRateBpm != null || it.systolic != null) }
             .maxByOrNull { it.timestamp }
         if (hrReading != null) {
-            "${hrReading.systolic?.toInt()} BPM"
+            val bpm = hrReading.heartRateBpm ?: hrReading.systolic ?: 72.0
+            "${bpm.toInt()} BPM"
         } else {
             val hr = extractedBiomarkers.firstOrNull {
                 it.testName.contains("Heart", ignoreCase = true) || it.testName.contains("Pulse", ignoreCase = true)
@@ -186,10 +193,11 @@ fun HomeScreen(
     }
     val latestSpo2 = remember(extractedBiomarkers, vitalReadings) {
         val spo2Reading = vitalReadings
-            .filter { (it.type == "OXYGEN_SATURATION" || it.type == "SPO2") && it.systolic != null }
+            .filter { (it.type == VitalType.OXYGEN_SATURATION.name || it.type == "OXYGEN_SATURATION" || it.type == "SPO2") && (it.spo2Percent != null || it.systolic != null) }
             .maxByOrNull { it.timestamp }
         if (spo2Reading != null) {
-            "${spo2Reading.systolic?.toInt()}%"
+            val sat = spo2Reading.spo2Percent ?: spo2Reading.systolic ?: 98.0
+            "${sat.toInt()}%"
         } else {
             val spo2 = extractedBiomarkers.firstOrNull {
                 it.testName.contains("SpO2", ignoreCase = true) || it.testName.contains("Oxygen", ignoreCase = true)
@@ -201,6 +209,16 @@ fun HomeScreen(
         }
     }
 
+
+    val nextPendingMed = remember(todayMedications) { todayMedications.firstOrNull { !it.isTaken } }
+    var hasAutoTriggeredLaunchPopup by remember { mutableStateOf(false) }
+
+    LaunchedEffect(todayMedications) {
+        if (!hasAutoTriggeredLaunchPopup && nextPendingMed != null) {
+            hasAutoTriggeredLaunchPopup = true
+            selectedMedicationForPopup = nextPendingMed
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -282,6 +300,287 @@ fun HomeScreen(
         }
 
 
+        // 2. HERO CARD: Next Medicine Due
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_hero_next_medicine_card"),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (nextPendingMed != null) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                    }
+                ),
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp)
+                ) {
+                    if (nextPendingMed != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            ) {
+                                Text(
+                                    text = if (isTelugu) "🔔 రాబోయే మందు (Next Dose)" else "🔔 Next Medicine Due",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            Text(
+                                text = nextPendingMed.timeSlot,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.size(52.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(text = "💊", fontSize = 28.sp)
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = nextPendingMed.name,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Dosage: ${nextPendingMed.dosage} • ${nextPendingMed.foodInstruction}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Button(
+                            onClick = { viewModel.toggleMedicationTaken(nextPendingMed.id) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isTelugu) "వేసుకున్నాను ✅ (Mark Taken)" else "Mark Taken ✅",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = Color(0xFF10B981),
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = if (isTelugu) "నేటి మందులన్నీ పూర్తయ్యాయి! ✅" else "All Daily Medicines Taken! ✅",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (isTelugu) "ఆరోగ్య క్రమశిక్షణతో ముందుకు సాగండి." else "Great health discipline today.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2b. 3 GIANT ACTION TILES GRID (2-Column Top + Full-Width Bottom)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Tile 1: Scan Report
+                    Card(
+                        onClick = onAddRecordClick,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(imageVector = Icons.Default.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (isTelugu) "📄 రిపోర్ట్ స్కాన్" else "📄 Scan Report",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = if (isTelugu) "OCR డిటెక్షన్" else "ML Kit OCR",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    // Tile 2: 8-Sec Heart Check
+                    Card(
+                        onClick = { showCameraPulseScanner = true },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(imageVector = Icons.Default.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(24.dp))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (isTelugu) "❤️ గుండె స్పందన" else "❤️ 8-Sec Heart Check",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = if (isTelugu) "కెమెరా PPG" else "Camera PPG",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // Tile 3: Doctor Visit Pack
+                Card(
+                    onClick = onOpenDoctorVisitPack,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(imageVector = Icons.Default.MedicalServices, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isTelugu) "🏥 డాక్టర్ పురోగతి నివేదిక" else "🏥 Doctor Progress & Visit Report",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = if (isTelugu) "క్లినికల్ సారాంశం & క్లౌడ్ సింక్" else "4-Step Clinical Summary & Cloud Sync",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // Tile 4: Visual Health Check
+                Card(
+                    onClick = onOpenVisualHealth,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(text = "👁️", fontSize = 24.sp)
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isTelugu) "👁️ దృశ్య ఆరోగ్య తనిఖీ (Visual Check)" else "👁️ Visual Health Check",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = if (isTelugu) "గోళ్ళు, నాలుక, కళ్ళు, చర్మం తనిఖీ" else "Inspect nails, tongue, eyes, skin & hair features",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 3. Biometric Health Telemeter (Central Medical Infographic Silhouette & Clinical Telemetry)
         item {
             MedicalInfographicCard(
@@ -294,17 +593,30 @@ fun HomeScreen(
                     viewModel.showAddVitalDialog(true)
                 },
                 onMetricClick = { name, bio ->
-                    if (name.contains("heart", ignoreCase = true) || name.contains("pulse", ignoreCase = true)) {
-                        showCameraPulseScanner = true
-                    } else {
-                        val displayVal = when (name.lowercase()) {
-                            "blood pressure" -> latestBp
-                            "blood sugar" -> latestSugar
-                            "heart rate" -> latestHr
-                            "spo2" -> latestSpo2
-                            else -> bio?.let { "${it.value} ${it.unit}".trim() }
+                    val lower = name.lowercase()
+                    when {
+                        lower.contains("heart") || lower.contains("pulse") -> {
+                            showCameraPulseScanner = true
                         }
-                        selectedBiomarkerModal = SelectedBiomarkerModal(name, bio, displayVal)
+                        lower.contains("pressure") || lower == "bp" -> {
+                            viewModel.showAddVitalDialog(true)
+                        }
+                        lower.contains("sugar") || lower.contains("glucose") -> {
+                            viewModel.showAddVitalDialog(true)
+                        }
+                        lower.contains("spo2") || lower.contains("oxygen") -> {
+                            viewModel.showAddVitalDialog(true)
+                        }
+                        else -> {
+                            val displayVal = when (lower) {
+                                "blood pressure" -> latestBp
+                                "blood sugar" -> latestSugar
+                                "heart rate" -> latestHr
+                                "spo2" -> latestSpo2
+                                else -> bio?.let { "${it.value} ${it.unit}".trim() }
+                            }
+                            selectedBiomarkerModal = SelectedBiomarkerModal(name, bio, displayVal)
+                        }
                     }
                 }
             )
@@ -381,73 +693,7 @@ fun HomeScreen(
 
 
 
-        // Signature Feature #1: Doctor Visit Pack Entry Card
-        item {
-            Card(
-                onClick = onOpenDoctorVisitPack,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_doctor_visit_pack_card"),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(42.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.MedicalServices,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = "Doctor Visit Pack",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Prepare & export curated medical summary for your appointment",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = onOpenDoctorVisitPack,
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = "Prepare Pack",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
+
 
         // 4. Emergency Medical SOS & Paramedic ICE Identification Card
         item {
@@ -503,16 +749,14 @@ fun HomeScreen(
     if (selectedMedicationForPopup != null) {
         TrendyMedicationReminderPopup(
             medication = selectedMedicationForPopup!!,
+            patientName = patientName ?: "Patient",
+            isTelugu = isTelugu,
             onDismissRequest = { selectedMedicationForPopup = null },
             onMarkTaken = { id ->
-                if (!selectedMedicationForPopup!!.isTaken) {
-                    viewModel.toggleMedicationTaken(id)
-                }
+                viewModel.toggleMedicationTaken(id)
             },
-            onMarkNotTaken = { id ->
-                if (selectedMedicationForPopup!!.isTaken) {
-                    viewModel.toggleMedicationTaken(id)
-                }
+            onSnooze15m = { _ ->
+                selectedMedicationForPopup = null
             }
         )
     }
@@ -520,13 +764,26 @@ fun HomeScreen(
     if (showCameraPulseScanner) {
         CameraHeartRateScannerDialog(
             onDismissRequest = { showCameraPulseScanner = false },
-            onHeartRateScanned = { bpm ->
+            onHeartRateScanned = { bpm, sys, dia ->
                 viewModel.addVitalReading(
                     type = "HEART_RATE",
-                    systolic = bpm,
+                    systolic = null,
                     diastolic = null,
                     weightKg = null,
-                    notes = "Camera Optical PPG Pulse Scan"
+                    notes = "Camera Optical PPG Pulse Scan",
+                    glucoseMgDl = null,
+                    heartRateBpm = bpm,
+                    spo2Percent = null
+                )
+                viewModel.addVitalReading(
+                    type = "BLOOD_PRESSURE",
+                    systolic = sys,
+                    diastolic = dia,
+                    weightKg = null,
+                    notes = "Camera Optical PPG Pulse Wave Estimate",
+                    glucoseMgDl = null,
+                    heartRateBpm = null,
+                    spo2Percent = null
                 )
             },
             onSwitchToExternalDevice = {
@@ -832,27 +1089,16 @@ fun HomeScreen(
     if (showAddVitalDialog) {
         FingerprintVitalsScannerDialog(
             onDismissRequest = { viewModel.showAddVitalDialog(false) },
-            onVitalsScanned = { systolic, diastolic, heartRate, spo2 ->
+            onSaveVital = { type, sys, dia, hr, spo2, notes ->
                 viewModel.addVitalReading(
-                    type = "BLOOD_PRESSURE",
-                    systolic = systolic,
-                    diastolic = diastolic,
+                    type = type,
+                    systolic = sys,
+                    diastolic = dia,
                     weightKg = null,
-                    notes = "Optical Fingerprint Scan (HR: ${heartRate.toInt()} bpm, SpO2: ${spo2.toInt()}%)"
-                )
-                viewModel.addVitalReading(
-                    type = "HEART_RATE",
-                    systolic = heartRate,
-                    diastolic = null,
-                    weightKg = null,
-                    notes = "Optical Fingerprint Scan"
-                )
-                viewModel.addVitalReading(
-                    type = "OXYGEN_SATURATION",
-                    systolic = spo2,
-                    diastolic = null,
-                    weightKg = null,
-                    notes = "Optical Fingerprint Scan"
+                    notes = notes,
+                    glucoseMgDl = null,
+                    heartRateBpm = hr,
+                    spo2Percent = spo2
                 )
                 viewModel.showAddVitalDialog(false)
             },
@@ -867,8 +1113,17 @@ fun HomeScreen(
         AddVitalReadingDialog(
             initialMetric = selectedVitalMetric,
             onDismissRequest = { showManualAddVitalDialog = false },
-            onSaveReading = { type, systolic, diastolic, weightKg, glucoseMgDl, notes ->
-                viewModel.addVitalReading(type, systolic, diastolic, weightKg, notes, glucoseMgDl)
+            onSaveReading = { type, systolic, diastolic, weightKg, glucoseMgDl, heartRateBpm, spo2Percent, notes ->
+                viewModel.addVitalReading(
+                    type = type.name,
+                    systolic = systolic,
+                    diastolic = diastolic,
+                    weightKg = weightKg,
+                    notes = notes,
+                    glucoseMgDl = glucoseMgDl,
+                    heartRateBpm = heartRateBpm,
+                    spo2Percent = spo2Percent
+                )
                 showManualAddVitalDialog = false
             }
         )
