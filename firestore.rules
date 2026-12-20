@@ -109,13 +109,15 @@ service cloud.firestore {
       return data.userId is string && data.userId == userId &&
              data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.localVitalId is int && data.localVitalId >= 0 &&
-             data.type in ['BLOOD_PRESSURE', 'BLOOD_GLUCOSE', 'WEIGHT'] &&
+             data.type in ['BLOOD_PRESSURE', 'BLOOD_GLUCOSE', 'WEIGHT', 'HEART_RATE', 'OXYGEN_SATURATION'] &&
              data.timestamp is int && data.timestamp >= 0 &&
              data.notes is string && data.notes.size() <= 1000 &&
              isOptionalNumber(data, 'systolic') &&
              isOptionalNumber(data, 'diastolic') &&
              isOptionalNumber(data, 'weightKg') &&
              isOptionalNumber(data, 'glucoseMgDl') &&
+             isOptionalNumber(data, 'heartRateBpm') &&
+             isOptionalNumber(data, 'spo2Percent') &&
              isValidServerTime(data.createdAt) &&
              isValidServerTime(data.updatedAt);
     }
@@ -266,7 +268,7 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(medicationId);
       }
 
-      // Vital Readings (Blood Pressure / Blood Glucose / Weight)
+      // Vital Readings (Blood Pressure / Blood Glucose / Weight / Heart Rate / SpO2)
       match /vitals/{vitalId} {
         allow get: if isOwner(userId) && isValidId(vitalId);
         allow list: if isOwner(userId);
@@ -279,7 +281,8 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'userId', 'localVitalId', 'type', 'systolic', 'diastolic',
-                           'weightKg', 'glucoseMgDl', 'timestamp', 'notes', 'createdAt', 'updatedAt'
+                           'weightKg', 'glucoseMgDl', 'heartRateBpm', 'spo2Percent',
+                           'timestamp', 'notes', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidVitalReadingDoc(incoming(), userId);
 
@@ -291,7 +294,7 @@ service cloud.firestore {
                          isValidVitalReadingDoc(incoming(), userId) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'type', 'systolic', 'diastolic', 'weightKg', 'glucoseMgDl',
-                           'timestamp', 'notes', 'updatedAt'
+                           'heartRateBpm', 'spo2Percent', 'timestamp', 'notes', 'updatedAt'
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(vitalId);

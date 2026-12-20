@@ -65,15 +65,7 @@ fun SplashScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF09202A),
-                        Color(0xFF0C3848),
-                        Color(0xFF081C25)
-                    )
-                )
-            ),
+            .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -93,8 +85,8 @@ fun SplashScreen(
                         .background(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF14B8A6).copy(alpha = 0.35f),
-                                    Color(0xFF0D9488).copy(alpha = 0.12f),
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                                     Color.Transparent
                                 )
                             ),
@@ -115,7 +107,7 @@ fun SplashScreen(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp
                 ),
-                color = Color.White
+                color = MaterialTheme.colorScheme.onBackground
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -123,13 +115,13 @@ fun SplashScreen(
             Text(
                 text = stringResource(id = R.string.app_tagline),
                 style = MaterialTheme.typography.bodyLarge,
-                color = Color(0xFFD6F5EE).copy(alpha = 0.85f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(48.dp))
 
             CircularProgressIndicator(
-                color = Color(0xFF2DD4BF),
+                color = MaterialTheme.colorScheme.primary,
                 strokeWidth = 3.dp,
                 modifier = Modifier.size(36.dp)
             )
@@ -139,7 +131,7 @@ fun SplashScreen(
             Text(
                 text = stringResource(id = R.string.splash_loading),
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.6f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

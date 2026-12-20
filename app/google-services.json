@@ -1,94 +1,41 @@
 {
   "project_info": {
-    "project_number": "562150970620",
-    "project_id": "abhayhealth-a8e0d",
-    "storage_bucket": "abhayhealth-a8e0d.firebasestorage.app"
+    "project_number": "555152638985",
+    "project_id": "gen-lang-client-0669050933",
+    "storage_bucket": "gen-lang-client-0669050933.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:562150970620:android:9f2888c0b875bbd03af379",
-        "android_client_info": {
-          "package_name": "com.example.abhayhealth"
-        }
-      },
-      "oauth_client": [
-        {
-          "client_id": "562150970620-aqgv6e1uco150ll7vtp64cc8nnj00r74.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.example.abhayhealth",
-            "certificate_hash": "4fbcd08cc51d9b2019cd14e809341cda56b2fc7e"
-          }
-        },
-        {
-          "client_id": "562150970620-it28dkh4gem5s6g6731agsjpu22mtgfa.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.example.abhayhealth",
-            "certificate_hash": "1d979106ac4dd1496fa080784fb949181dd14274"
-          }
-        },
-        {
-          "client_id": "562150970620-sq8luh9a876itmf7u7mtn5s09905g490.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.example.abhayhealth",
-            "certificate_hash": "15e41a9275f3b07b1a7bac2cee30bcdb45b9a58b"
-          }
-        },
-        {
-          "client_id": "562150970620-epn588mbqc6jh77vk7l7d5btp6ka4qfe.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDjb3qRHl2u-A3b_XGS-xZzyNwWMay65GQ"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "562150970620-epn588mbqc6jh77vk7l7d5btp6ka4qfe.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:562150970620:android:7780a60bbe1a1f4e3af379",
+        "mobilesdk_app_id": "1:555152638985:android:68a80d068f2982d940a4d8",
         "android_client_info": {
           "package_name": "in.jeevasutra.app"
         }
       },
       "oauth_client": [
         {
-          "client_id": "562150970620-bibm87elcctv1veqvoe3hl0488hp86p5.apps.googleusercontent.com",
+          "client_id": "555152638985-krgusmjrl5e76erhs60lcjf78ncj4hta.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "in.jeevasutra.app",
-            "certificate_hash": "15e41a9275f3b07b1a7bac2cee30bcdb45b9a58b"
+            "certificate_hash": "a3d0632ddd61d62a1aa159cc9d46bdb8bcc83f33"
           }
         },
         {
-          "client_id": "562150970620-epn588mbqc6jh77vk7l7d5btp6ka4qfe.apps.googleusercontent.com",
+          "client_id": "555152638985-9a2d2h42mh1cjr7iiqq6hchvh6f7l55v.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyDjb3qRHl2u-A3b_XGS-xZzyNwWMay65GQ"
+          "current_key": "AIzaSyDn6j_nT9WHVJJU96KK25IVlOzLo0rgAcM"
         }
       ],
       "services": {
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "562150970620-epn588mbqc6jh77vk7l7d5btp6ka4qfe.apps.googleusercontent.com",
+              "client_id": "555152638985-9a2d2h42mh1cjr7iiqq6hchvh6f7l55v.apps.googleusercontent.com",
               "client_type": 3
             }
           ]

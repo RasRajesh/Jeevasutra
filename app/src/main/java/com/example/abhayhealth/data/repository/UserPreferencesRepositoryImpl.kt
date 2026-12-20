@@ -43,4 +43,10 @@ class UserPreferencesRepositoryImpl(
     override suspend fun setOptionalBackupGmail(email: String) {
         userPreferences.setOptionalBackupGmail(email)
     }
+
+    override val isAiDataConsentGranted: Flow<Boolean> = userPreferences.isAiDataConsentGranted
+
+    override suspend fun setAiDataConsentGranted(granted: Boolean) {
+        userPreferences.setAiDataConsentGranted(granted)
+    }
 }

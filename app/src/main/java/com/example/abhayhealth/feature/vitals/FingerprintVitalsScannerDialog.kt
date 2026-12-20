@@ -57,9 +57,10 @@ fun FingerprintVitalsScannerDialog(
     if (showCameraScanner) {
         CameraHeartRateScannerDialog(
             onDismissRequest = { showCameraScanner = false },
-            onHeartRateScanned = { bpm, sys, dia ->
+            onHeartRateScanned = { bpm, sys, dia, spo2 ->
                 onSaveVital("HEART_RATE", null, null, bpm, null, "Camera Optical PPG Pulse Scan")
                 onSaveVital("BLOOD_PRESSURE", sys, dia, null, null, "Camera Optical PPG Pulse Wave Estimate")
+                onSaveVital("OXYGEN_SATURATION", null, null, null, spo2, "Camera Optical PPG Dual-Channel SpO₂ Estimate")
                 showCameraScanner = false
                 onDismissRequest()
             },
@@ -156,7 +157,7 @@ fun FingerprintVitalsScannerDialog(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Camera PPG measures optical pulse rate (BPM) only. Note: Touchscreen glass & camera cannot directly measure Blood Pressure (BP) or Blood Glucose. For accurate BP or SpO2, please connect a Bluetooth device or enter verified readings.",
+                                text = "Camera PPG provides local on-device optical wellness estimates for Heart Rate (BPM), Blood Pressure (mmHg), and SpO₂ (%). For clinical diagnosis or medical decisions, verify with a cleared cuff BP monitor or pulse oximeter.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -194,11 +195,11 @@ fun FingerprintVitalsScannerDialog(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Camera PPG Pulse Scanner",
+                                    text = "Camera PPG Vitals Scanner",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
-                                    text = "Measure real optical pulse via camera lens & LED torch",
+                                    text = "Optical Heart Rate, BP & SpO₂ via camera lens & LED torch",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

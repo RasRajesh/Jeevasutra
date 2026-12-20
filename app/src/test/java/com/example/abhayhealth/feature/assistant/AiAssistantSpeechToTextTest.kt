@@ -33,6 +33,8 @@ class AiAssistantSpeechToTextTest {
         override suspend fun setMedRemindersEnabled(enabled: Boolean) {}
         override val optionalBackupGmail: Flow<String?> = MutableStateFlow(null)
         override suspend fun setOptionalBackupGmail(email: String) {}
+        override val isAiDataConsentGranted: Flow<Boolean> = MutableStateFlow(true)
+        override suspend fun setAiDataConsentGranted(granted: Boolean) {}
     }
 
     private class FakeVoiceInputController(

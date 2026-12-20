@@ -340,7 +340,8 @@ fun AbhayHealthApp(
                             medicalRecordRepository,
                             medicalRecordDatabase,
                             patientProfileRepository,
-                            vitalReadingRepository
+                            vitalReadingRepository,
+                            familyMemberRepository
                         ) {
                             AiAssistantViewModel(
                                 context = appContext,
@@ -349,7 +350,8 @@ fun AbhayHealthApp(
                                 medicalRecordRepository = medicalRecordRepository,
                                 medicationDao = medicalRecordDatabase.medicationDao(),
                                 patientProfileRepository = patientProfileRepository,
-                                vitalReadingRepository = vitalReadingRepository
+                                vitalReadingRepository = vitalReadingRepository,
+                                familyMemberRepository = familyMemberRepository
                             )
                         }
                         val doctorVisitPackViewModel = remember(

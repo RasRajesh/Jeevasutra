@@ -20,9 +20,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,7 @@ import com.example.abhayhealth.feature.medicines.MedicinesScreen
 import com.example.abhayhealth.feature.medicines.MedicinesViewModel
 import com.example.abhayhealth.feature.records.RecordsScreen
 import com.example.abhayhealth.feature.records.RecordsViewModel
+import com.example.abhayhealth.feature.records.export.ShareHealthMetricsPdfDialog
 import com.example.abhayhealth.feature.trends.TrendsScreen
 import com.example.abhayhealth.feature.trends.TrendsViewModel
 
@@ -66,8 +69,29 @@ fun MainScreen(
     syncStatus: CloudSyncStatus = CloudSyncStatus.ONLINE_SYNCED,
     navController: NavHostController = rememberNavController()
 ) {
+    val context = LocalContext.current
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    val showMetricsPdfDialog by meViewModel.showMetricsPdfDialog.collectAsState()
+    val metricsPdfState by meViewModel.metricsPdfState.collectAsState()
+    val pdfSelectedRange by meViewModel.pdfSelectedRange.collectAsState()
+    val pdfPreviewCounts by meViewModel.pdfPreviewCounts.collectAsState()
+
+    if (showMetricsPdfDialog) {
+        ShareHealthMetricsPdfDialog(
+            state = metricsPdfState,
+            selectedRange = pdfSelectedRange,
+            counts = pdfPreviewCounts,
+            onSelectRange = { meViewModel.setPdfSelectedRange(it) },
+            onDismiss = { meViewModel.dismissMetricsPdfDialog() },
+            onShareClick = { meViewModel.shareDoctorMetricsPdf(context) },
+            onViewClick = { meViewModel.viewDoctorMetricsPdf(context) },
+            onPrintClick = { meViewModel.printDoctorMetricsPdf(context) },
+            onSaveToUri = { uri, onReady ->
+                meViewModel.saveDoctorMetricsPdfToUri(context, uri, onReady)
+            }
+        )
+    }
 
     Scaffold(
         modifier = modifier,
@@ -88,9 +112,9 @@ fun MainScreen(
                         label = { Text(text = title) },
                         selected = currentRoute == item.route,
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedIconColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            indicatorColor = MaterialTheme.colorScheme.tertiaryContainer,
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
@@ -188,6 +212,9 @@ fun MainScreen(
                         },
                         onOpenDoctorVisitPack = {
                             onOpenDoctorVisitPack?.invoke()
+                        },
+                        onOpenDoctorMetricsPdf = {
+                            meViewModel.openMetricsPdfDialog()
                         },
                         onOpenVisualHealth = {
                             onOpenVisualHealth?.invoke()

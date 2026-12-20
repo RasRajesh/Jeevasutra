@@ -121,6 +121,7 @@ fun HomeScreen(
     onAddRecordClick: () -> Unit = {},
     onOpenHealthDashboard: () -> Unit = {},
     onOpenDoctorVisitPack: () -> Unit = {},
+    onOpenDoctorMetricsPdf: () -> Unit = onOpenDoctorVisitPack,
     onOpenVisualHealth: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -764,7 +765,7 @@ fun HomeScreen(
     if (showCameraPulseScanner) {
         CameraHeartRateScannerDialog(
             onDismissRequest = { showCameraPulseScanner = false },
-            onHeartRateScanned = { bpm, sys, dia ->
+            onHeartRateScanned = { bpm, sys, dia, _ ->
                 viewModel.addVitalReading(
                     type = "HEART_RATE",
                     systolic = null,

@@ -40,8 +40,8 @@ fun JeevaSutraTopBar(
     actions: @Composable () -> Unit = {}
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
+        color = MaterialTheme.colorScheme.background,
+        tonalElevation = 0.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         TopAppBar(
@@ -60,7 +60,7 @@ fun JeevaSutraTopBar(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1
                     )
                 }
@@ -74,7 +74,7 @@ fun JeevaSutraTopBar(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back Navigation",
-                            tint = MaterialTheme.colorScheme.onSurface
+                            tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
                 }

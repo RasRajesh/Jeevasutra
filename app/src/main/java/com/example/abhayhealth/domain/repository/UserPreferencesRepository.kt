@@ -15,4 +15,6 @@ interface UserPreferencesRepository {
     suspend fun setMedRemindersEnabled(enabled: Boolean)
     val optionalBackupGmail: Flow<String?>
     suspend fun setOptionalBackupGmail(email: String)
+    val isAiDataConsentGranted: Flow<Boolean>
+    suspend fun setAiDataConsentGranted(granted: Boolean)
 }

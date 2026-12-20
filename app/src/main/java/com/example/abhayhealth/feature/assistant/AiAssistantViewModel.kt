@@ -31,16 +31,27 @@ import com.example.abhayhealth.feature.voice.domain.AppVoiceCommand
 import com.example.abhayhealth.feature.voice.domain.AppVoiceCommandExecutor
 import com.example.abhayhealth.feature.voice.domain.AppVoiceCommandParser
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -53,9 +64,25 @@ import java.util.Locale
 import java.util.UUID
 
 private const val TAG = "AiAssistantViewModel"
-private const val GEMINI_MODEL_NAME = "gemini-2.5-flash"
-private const val AI_TIMEOUT_MS = 15_000L
+private const val PRIMARY_GEMINI_MODEL = "gemini-4-hydrogen"
+private const val FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite"
+private const val PRIMARY_TIMEOUT_MS = 25_000L
+private const val FALLBACK_TIMEOUT_MS = 35_000L
 private const val WAVEFORM_SAMPLE_COUNT = 28
+
+private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+    "unavailable",
+    "overloaded",
+    "high demand",
+    "resource exhausted",
+    "resource_exhausted",
+    "quota",
+    "rate limit",
+    "too many requests",
+    "deadline exceeded",
+)
 
 enum class MessageSender {
     USER, ASSISTANT
@@ -222,8 +249,83 @@ class AiAssistantViewModel(
     private val _quickDictationStatusMessage = MutableStateFlow<String?>(null)
     val quickDictationStatusMessage: StateFlow<String?> = _quickDictationStatusMessage.asStateFlow()
 
-    private val generativeModel by lazy {
-        Firebase.ai.generativeModel(GEMINI_MODEL_NAME)
+    // === EXPLICIT AI PERSONAL DATA CONSENT STATE ===
+    private val _aiDataConsentGranted = MutableStateFlow(false)
+    val aiDataConsentGranted: StateFlow<Boolean> = _aiDataConsentGranted.asStateFlow()
+
+    private val _aiConsentLoaded = MutableStateFlow(false)
+    val aiConsentLoaded: StateFlow<Boolean> = _aiConsentLoaded.asStateFlow()
+
+    private val _showAiConsentDialog = MutableStateFlow(false)
+    val showAiConsentDialog: StateFlow<Boolean> = _showAiConsentDialog.asStateFlow()
+
+    private var cachedEffectiveUid: String? = null
+
+    private fun createGenerativeModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+        Firebase.ai.generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            },
+            systemInstruction = content {
+                text(
+                    """
+                    You are JeevaSutra, a real-time personal health voice and chat assistant operating under Healthcare Privacy principles (DPDP Act 2023/2025, ABDM, and HIPAA-aligned data minimization).
+                    Core accuracy & safety rules:
+                    1. Ground every statement about the user's Blood Pressure, Heart Rate, SpO2, Blood Glucose, Weight, Medications, or Lab Biomarkers strictly in the PATIENT DATA provided in the prompt. Quote exact numbers, units, and dates. NEVER invent, assume, or substitute default numbers when a reading is missing—clearly state that it has not been recorded yet.
+                    2. Optical PPG readings (marked as PPG estimates in notes) are wellness estimates; remind users to verify critical values with a cleared BP cuff or medical pulse oximeter when discussing elevated or low PPG readings.
+                    3. Emergency red-flag triage: If the user reports or their data shows urgent warning signs (chest pain, severe shortness of breath, stroke symptoms, fainting, severe allergic reaction, SpO2 below 90%, or BP >= 180/120 mmHg), calmly and immediately advise seeking emergency medical care (e.g., call 108 / 112 / 911 or visit the nearest emergency department).
+                    4. Never diagnose a disease or prescribe/alter medication dosages. Always advise discussing medical changes with a licensed physician.
+                    5. Healthcare Privacy: Never request sensitive identifiers (passwords, Aadhaar, bank/payment info). Respect data confidentiality and explain clearly if the user asks how their privacy is protected.
+                    6. In VOICE MODE, reply in natural, warm, concise spoken sentences (3-5 sentences unless detail is requested) with zero markdown, bullets, asterisks, or hashtags.
+                    """.trimIndent()
+                )
+            }
+        )
+
+    private val primaryModel by lazy {
+        // gemini-4-hydrogen rejects ThinkingLevel.MINIMAL; LOW minimizes latency safely.
+        createGenerativeModel(modelName = PRIMARY_GEMINI_MODEL, level = ThinkingLevel.LOW)
+    }
+
+    private val fallbackModel by lazy {
+        createGenerativeModel(modelName = FALLBACK_GEMINI_MODEL, level = ThinkingLevel.MINIMAL)
+    }
+
+    private fun isTransientAiFailure(e: Exception): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException) {
+            return true
+        }
+        if (e is ServerException) {
+            val message = e.message.orEmpty().lowercase()
+            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+                return false
+            }
+            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+        }
+        return false
+    }
+
+    private suspend fun <T> runWithModelFallback(
+        block: suspend (GenerativeModel) -> T
+    ): T {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary model ($PRIMARY_GEMINI_MODEL) timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over to $FALLBACK_GEMINI_MODEL", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) {
+                throw e
+            }
+            Log.w(TAG, "Primary model ($PRIMARY_GEMINI_MODEL) hit transient error; failing over to $FALLBACK_GEMINI_MODEL", e)
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
     }
 
     private val voiceCommandExecutor by lazy {
@@ -347,8 +449,60 @@ class AiAssistantViewModel(
 
     init {
         ttsEngine.initialize()
+        observeAiDataConsent()
         observeLanguage()
         observeDataSources()
+    }
+
+    private fun observeAiDataConsent() {
+        viewModelScope.launch(dispatcherProvider.main) {
+            userPreferencesRepository.isAiDataConsentGranted.collectLatest { granted ->
+                val previouslyGranted = _aiDataConsentGranted.value
+                _aiDataConsentGranted.value = granted
+                _aiConsentLoaded.value = true
+                if (previouslyGranted && !granted) {
+                    closeVoiceChat()
+                    _voiceTranscript.value = ""
+                    _voiceReplyPreview.value = ""
+                }
+            }
+        }
+    }
+
+    fun requestAiConsentDialog() {
+        _showAiConsentDialog.value = true
+    }
+
+    fun dismissAiConsentDialog() {
+        _showAiConsentDialog.value = false
+    }
+
+    fun grantAiDataConsent() {
+        _aiDataConsentGranted.value = true
+        _aiConsentLoaded.value = true
+        _showAiConsentDialog.value = false
+        viewModelScope.launch(dispatcherProvider.main) {
+            userPreferencesRepository.setAiDataConsentGranted(true)
+        }
+    }
+
+    fun revokeAiDataConsent() {
+        _aiDataConsentGranted.value = false
+        _showAiConsentDialog.value = false
+        closeVoiceChat()
+        _voiceTranscript.value = ""
+        _voiceReplyPreview.value = ""
+        viewModelScope.launch(dispatcherProvider.main) {
+            userPreferencesRepository.setAiDataConsentGranted(false)
+        }
+    }
+
+    private fun ensureAiDataConsent(): Boolean {
+        if (!_aiDataConsentGranted.value) {
+            _showAiConsentDialog.value = true
+            return false
+        }
+        return true
     }
 
     private fun observeLanguage() {
@@ -410,8 +564,24 @@ class AiAssistantViewModel(
     private fun observeDataSources() {
         viewModelScope.launch(dispatcherProvider.main) {
             val authFlow = authRepository?.authState ?: MutableStateFlow(AuthState.Initial)
-            authFlow.collectLatest { authState ->
-                val uid = if (authState is AuthState.Authenticated) authState.user.uid else authRepository?.currentUser?.uid?.ifBlank { null }
+            val activeMemberFlow = familyMemberRepository?.activeMemberId
+                ?: MutableStateFlow(FamilyMember.PRIMARY_MEMBER_ID)
+
+            combine(authFlow, activeMemberFlow) { authState, activeMemberId ->
+                val primaryUid = if (authState is AuthState.Authenticated) {
+                    authState.user.uid
+                } else {
+                    authRepository?.currentUser?.uid?.ifBlank { null }
+                }
+                if (primaryUid.isNullOrBlank()) {
+                    null
+                } else if (activeMemberId == FamilyMember.PRIMARY_MEMBER_ID || familyMemberRepository == null) {
+                    primaryUid
+                } else {
+                    "${primaryUid}_fm_${activeMemberId}"
+                }
+            }.collectLatest { uid ->
+                cachedEffectiveUid = uid
                 if (uid == null) {
                     cachedProfile = null
                     cachedRecords = emptyList()
@@ -577,19 +747,40 @@ class AiAssistantViewModel(
         val lastSync = dateFormat.format(Date())
 
         if (currentScope.id == null) {
-            // === TOTAL HEALTH SUMMARY ===
-            val bpReading = cachedVitals.firstOrNull { it.type == "BLOOD_PRESSURE" && it.systolic != null }
-            val bpStr = if (bpReading != null) "${bpReading.systolic?.toInt()}/${bpReading.diastolic?.toInt()} mmHg" else "120/80 mmHg"
+            // === TOTAL HEALTH SUMMARY (strictly grounded in real recorded vitals) ===
+            val bpReading = cachedVitals
+                .filter { (it.type == "BLOOD_PRESSURE" || it.type == "BP") && it.systolic != null && it.diastolic != null }
+                .maxByOrNull { it.timestamp }
+            val bpStr = if (bpReading != null) "${bpReading.systolic?.toInt()}/${bpReading.diastolic?.toInt()} mmHg" else "Not recorded"
 
-            val sugarReading = cachedBiomarkers.firstOrNull {
+            val glucoseVital = cachedVitals
+                .filter { (it.type == "BLOOD_GLUCOSE" || it.type == "GLUCOSE") && it.glucoseMgDl != null }
+                .maxByOrNull { it.timestamp }
+            val sugarBiomarker = cachedBiomarkers.firstOrNull {
                 it.testName.contains("Glucose", ignoreCase = true) || it.testName.contains("Sugar", ignoreCase = true) || it.testName.contains("FBS", ignoreCase = true)
             }
-            val sugarStr = if (sugarReading != null) "${sugarReading.value} ${sugarReading.unit}".trim() else "95 mg/dL"
+            val sugarStr = when {
+                glucoseVital?.glucoseMgDl != null -> "${glucoseVital.glucoseMgDl.toInt()} mg/dL"
+                sugarBiomarker != null -> "${sugarBiomarker.value} ${sugarBiomarker.unit}".trim()
+                else -> "Not recorded"
+            }
 
-            val hrReading = cachedBiomarkers.firstOrNull {
+            val hrVital = cachedVitals
+                .filter { (it.type == "HEART_RATE" || it.type == "PULSE") && it.heartRateBpm != null }
+                .maxByOrNull { it.timestamp }
+            val hrBiomarker = cachedBiomarkers.firstOrNull {
                 it.testName.contains("Heart", ignoreCase = true) || it.testName.contains("Pulse", ignoreCase = true)
             }
-            val hrStr = if (hrReading != null) "${hrReading.value} BPM" else "72 BPM"
+            val hrStr = when {
+                hrVital?.heartRateBpm != null -> "${hrVital.heartRateBpm.toInt()} BPM"
+                hrBiomarker != null -> "${hrBiomarker.value} BPM"
+                else -> "Not recorded"
+            }
+
+            val spo2Vital = cachedVitals
+                .filter { (it.type == "OXYGEN_SATURATION" || it.type == "SPO2") && it.spo2Percent != null }
+                .maxByOrNull { it.timestamp }
+            val spo2Str = spo2Vital?.spo2Percent?.let { "${it.toInt()}%" } ?: "Not recorded"
 
             val outOfRangeBiomarkers = cachedBiomarkers.filter { it.isOutOfRange }
             val criticalCount = outOfRangeBiomarkers.count {
@@ -602,37 +793,42 @@ class AiAssistantViewModel(
             // English Summary Synthesis
             val engSummaryBuilder = StringBuilder()
             engSummaryBuilder.append("Total Clinical Brief for $patientName. ")
-            engSummaryBuilder.append("Current vital telemetry indicates arterial blood pressure at $bpStr and fasting blood glucose at $sugarStr. Steady heart rate at $hrStr. ")
+            engSummaryBuilder.append("Latest recorded vitals — BP: $bpStr, Heart Rate: $hrStr, SpO₂: $spo2Str, Blood Glucose: $sugarStr. ")
             if (outOfRangeBiomarkers.isNotEmpty()) {
                 engSummaryBuilder.append("Across all uploaded lab reports, ${outOfRangeBiomarkers.size} biomarkers require physician review (${outOfRangeBiomarkers.take(3).joinToString { "${it.testName} at ${it.value}" }}). ")
+            } else if (cachedBiomarkers.isNotEmpty()) {
+                engSummaryBuilder.append("All extracted clinical laboratory markers demonstrate stability within reference intervals. ")
             } else {
-                engSummaryBuilder.append("All extracted clinical laboratory markers demonstrate physiological stability within standard reference intervals. ")
+                engSummaryBuilder.append("Upload lab reports or record vitals to build your longitudinal health insights. ")
             }
             if (medCount > 0) {
                 engSummaryBuilder.append("Current active medication regimen comprises $medCount prescribed treatments ($medNames). Maintain scheduled adherence with appropriate food intake.")
             } else {
-                engSummaryBuilder.append("No active prescription drug interactions detected.")
+                engSummaryBuilder.append("No active prescriptions recorded yet.")
             }
 
             // Telugu Summary Synthesis
             val teSummaryBuilder = StringBuilder()
             teSummaryBuilder.append("$patientName గారి సమగ్ర వైద్య నివేదిక సారాంశం. ")
-            teSummaryBuilder.append("ప్రస్తుత ఆరోగ్య కొలతల ప్రకారం రక్తపోటు $bpStr మరియు రక్తంలో గ్లూకోజ్ $sugarStr గా నమోదయ్యాయి. గుండె వేగం నిమిషానికి $hrStr గా ఉంది. ")
+            teSummaryBuilder.append("తాజా నమోదు చేసిన కొలతలు — రక్తపోటు: $bpStr, గుండె స్పందన: $hrStr, SpO₂: $spo2Str, గ్లూకోజ్: $sugarStr. ")
             if (outOfRangeBiomarkers.isNotEmpty()) {
                 teSummaryBuilder.append("అన్ని ల్యాబ్ రిపోర్టులలో కలిపి ${outOfRangeBiomarkers.size} పరీక్ష ఫలితాలు వ్యత్యాసంగా ఉన్నాయి (${outOfRangeBiomarkers.take(2).joinToString { "${it.testName} (${it.value})" }}). వైద్యుని సంప్రదించడం మంచిది. ")
-            } else {
+            } else if (cachedBiomarkers.isNotEmpty()) {
                 teSummaryBuilder.append("ల్యాబ్ నివేదికలలో అన్ని పరీక్షల ఫలితాలు సాధారణ పరిమితుల్లో ఆరోగ్యకరంగా ఉన్నాయి. ")
+            } else {
+                teSummaryBuilder.append("మీ ఆరోగ్య విశ్లేషణ కోసం ల్యాబ్ రిపోర్టులు లేదా వైటల్స్ నమోదు చేయండి. ")
             }
             if (medCount > 0) {
                 teSummaryBuilder.append("ప్రస్తుతం $medCount మందులు వాడుతున్నారు ($medNames). మందులను సూచించిన వేళకు తీసుకోవడం ముఖ్యం.")
             } else {
-                teSummaryBuilder.append("ప్రస్తుతం ఎటువంటి మందుల పరస్పర వ్యతిరేక ప్రభావాలు లేవు.")
+                teSummaryBuilder.append("ప్రస్తుతం మందులేవీ నమోదు కాలేదు.")
             }
 
             val keyMetrics = listOf(
                 "BP: $bpStr",
-                "Sugar: $sugarStr",
                 "HR: $hrStr",
+                "SpO₂: $spo2Str",
+                "Sugar: $sugarStr",
                 if (medCount > 0) "$medCount Meds" else "No Meds"
             )
 
@@ -1011,6 +1207,7 @@ class AiAssistantViewModel(
     }
 
     fun openVoiceChat() {
+        if (!ensureAiDataConsent()) return
         stopSpeaking()
         autoListenJob?.cancel()
         if (_isQuickDictating.value) {
@@ -1044,6 +1241,7 @@ class AiAssistantViewModel(
     }
 
     fun toggleVoiceMic() {
+        if (!ensureAiDataConsent()) return
         autoListenJob?.cancel()
         when (_voiceChatState.value) {
             VoiceChatState.SPEAKING -> {
@@ -1064,6 +1262,7 @@ class AiAssistantViewModel(
     }
 
     fun toggleQuickMicDictation() {
+        if (!ensureAiDataConsent()) return
         if (_isQuickDictating.value) {
             voiceController?.stopAndFinalize()
         } else {
@@ -1113,12 +1312,13 @@ class AiAssistantViewModel(
             userPreferencesRepository.setAppLanguage(language)
         }
         refreshExecutiveSummary()
-        if (_isVoiceChatOpen.value && !_isProcessing.value) {
+        if (_aiDataConsentGranted.value && _isVoiceChatOpen.value && !_isProcessing.value) {
             startVoiceListening()
         }
     }
 
     fun sendVoiceStarterPrompt(promptText: String) {
+        if (!ensureAiDataConsent()) return
         autoListenJob?.cancel()
         voiceController?.cancel()
         stopSpeaking()
@@ -1128,6 +1328,7 @@ class AiAssistantViewModel(
     }
 
     private fun startVoiceListening() {
+        if (!ensureAiDataConsent()) return
         if (_isProcessing.value) return
         autoListenJob?.cancel()
         stopSpeaking()
@@ -1237,6 +1438,7 @@ class AiAssistantViewModel(
         fromVoiceChat: Boolean = false,
         speakResponseAloud: Boolean = fromVoiceChat
     ) {
+        if (!ensureAiDataConsent()) return
         val clean = promptText.trim()
         if (clean.isBlank() || _isProcessing.value) return
 
@@ -1289,7 +1491,7 @@ class AiAssistantViewModel(
         viewModelScope.launch(dispatcherProvider.main) {
             val parsedCommand = AppVoiceCommandParser.parseSpokenCommand(clean)
             if (parsedCommand !is AppVoiceCommand.None) {
-                val uid = cachedProfile?.accountUid ?: authRepository?.currentUser?.uid.orEmpty()
+                val uid = cachedEffectiveUid ?: cachedProfile?.accountUid ?: authRepository?.currentUser?.uid.orEmpty()
                 val execResult = voiceCommandExecutor.executeCommand(parsedCommand, uid, isTe)
                 if (execResult.handled) {
                     val confirmation = execResult.spokenConfirmation
@@ -1309,19 +1511,27 @@ class AiAssistantViewModel(
                 }
             }
 
-            val clinicalPrompt = withContext(dispatcherProvider.default) {
-                buildGeminiClinicalPrompt(
+            val (chatHistory, clinicalPrompt) = withContext(dispatcherProvider.default) {
+                val structuredHistory = buildGeminiChatHistory(historySnapshot)
+                val prompt = buildGeminiClinicalPrompt(
                     userQuery = clean,
                     isTelugu = isTe,
                     scope = currentScope,
-                    recentHistory = historySnapshot,
+                    recentHistory = if (structuredHistory.isEmpty()) historySnapshot else emptyList(),
                     forVoice = fromVoiceChat || speakResponseAloud
                 )
+                Pair(structuredHistory, prompt)
             }
             val accumulatedText = StringBuilder()
             try {
-                withTimeout(AI_TIMEOUT_MS) {
-                    generativeModel.generateContentStream(clinicalPrompt).collect { chunk ->
+                val finalReply = runWithModelFallback { model ->
+                    accumulatedText.clear()
+                    val responseStream = if (chatHistory.isNotEmpty()) {
+                        model.startChat(history = chatHistory).sendMessageStream(clinicalPrompt)
+                    } else {
+                        model.generateContentStream(clinicalPrompt)
+                    }
+                    responseStream.collect { chunk ->
                         val chunkText = chunk.text.orEmpty()
                         if (chunkText.isNotEmpty()) {
                             accumulatedText.append(chunkText)
@@ -1334,9 +1544,9 @@ class AiAssistantViewModel(
                             }
                         }
                     }
+                    accumulatedText.toString().trim()
                 }
 
-                val finalReply = accumulatedText.toString().trim()
                 if (finalReply.isEmpty()) {
                     _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
                     val emptyMsg = if (isTe) {
@@ -1365,7 +1575,7 @@ class AiAssistantViewModel(
                     )
                 }
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Gemini streaming timed out", e)
+                Log.e(TAG, "Gemini streaming timed out after fallback attempt", e)
                 if (accumulatedText.isBlank()) {
                     _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
                 } else {
@@ -1375,9 +1585,9 @@ class AiAssistantViewModel(
                     saveChatSession()
                 }
                 val timeoutMsg = if (isTe) {
-                    "AI ప్రతిస్పందన 60 సెకన్ల తర్వాత నిలిచిపోయింది. నెట్‌వర్క్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
+                    "AI ప్రతిస్పందన సమయం ముగిసింది. నెట్‌వర్క్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
                 } else {
-                    "AI response timed out after 60 seconds. Check your connection and try again."
+                    "AI response timed out. Check your connection and try again."
                 }
                 _aiError.value = timeoutMsg
                 if (fromVoiceChat) {
@@ -1387,21 +1597,18 @@ class AiAssistantViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Firebase AI stream failed; synthesizing on-device clinical response", e)
-                val fallbackReply = synthesizeLocalClinicalResponse(clean, isTe, currentScope)
-                _chatMessages.value = _chatMessages.value.map { msg ->
-                    if (msg.id == streamingId) {
-                        msg.copy(text = fallbackReply, quickSuggestions = suggestions)
-                    } else msg
+                Log.e(TAG, "Firebase AI stream failed", e)
+                if (accumulatedText.isBlank()) {
+                    _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
+                } else {
+                    saveChatSession()
                 }
-                saveChatSession()
-                handleVoiceReplyReady(
-                    messageId = streamingId,
-                    finalReply = fallbackReply,
-                    isTelugu = isTe,
-                    fromVoiceChat = fromVoiceChat,
-                    speakResponseAloud = speakResponseAloud
-                )
+                val friendlyError = sanitizeAiError(e, isTe)
+                _aiError.value = friendlyError
+                if (fromVoiceChat) {
+                    _voiceErrorMessage.value = friendlyError
+                    _voiceChatState.value = VoiceChatState.ERROR
+                }
             } finally {
                 _isProcessing.value = false
             }
@@ -1439,6 +1646,7 @@ class AiAssistantViewModel(
         fromVoiceChat: Boolean,
         speakResponseAloud: Boolean
     ) {
+        if (!ensureAiDataConsent()) return
         if (audioBytes.isEmpty() || _isProcessing.value) return
 
         val isTe = _selectedLanguage.value == "Telugu"
@@ -1498,8 +1706,9 @@ class AiAssistantViewModel(
                     inlineData(bytes = audioBytes, mimeType = "audio/mp4")
                     text(instructionText)
                 }
-                withTimeout(AI_TIMEOUT_MS) {
-                    generativeModel.generateContentStream(multimodalInput).collect { chunk ->
+                val finalReply = runWithModelFallback { model ->
+                    accumulatedText.clear()
+                    model.generateContentStream(multimodalInput).collect { chunk ->
                         val chunkText = chunk.text.orEmpty()
                         if (chunkText.isNotEmpty()) {
                             accumulatedText.append(chunkText)
@@ -1512,9 +1721,9 @@ class AiAssistantViewModel(
                             }
                         }
                     }
+                    accumulatedText.toString().trim()
                 }
 
-                val finalReply = accumulatedText.toString().trim()
                 if (finalReply.isEmpty()) {
                     _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
                     val emptyMsg = if (isTe) {
@@ -1543,35 +1752,37 @@ class AiAssistantViewModel(
                     )
                 }
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Gemini multimodal audio timed out; using local fallback", e)
-                val fallbackReply = synthesizeLocalClinicalResponse("Voice Summary", isTe, currentScope)
-                _chatMessages.value = _chatMessages.value.map { msg ->
-                    if (msg.id == streamingId) msg.copy(text = fallbackReply, quickSuggestions = suggestions) else msg
+                Log.e(TAG, "Gemini multimodal audio timed out after fallback attempt", e)
+                if (accumulatedText.isBlank()) {
+                    _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
+                } else {
+                    saveChatSession()
                 }
-                saveChatSession()
-                handleVoiceReplyReady(
-                    messageId = streamingId,
-                    finalReply = fallbackReply,
-                    isTelugu = isTe,
-                    fromVoiceChat = fromVoiceChat,
-                    speakResponseAloud = speakResponseAloud
-                )
+                val timeoutMsg = if (isTe) {
+                    "వాయిస్ విశ్లేషణ సమయం ముగిసింది. దయచేసి మళ్లీ ప్రయత్నించండి."
+                } else {
+                    "Voice analysis timed out. Please check your connection and try again."
+                }
+                _aiError.value = timeoutMsg
+                if (fromVoiceChat) {
+                    _voiceErrorMessage.value = timeoutMsg
+                    _voiceChatState.value = VoiceChatState.ERROR
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Gemini multimodal audio failed; using local fallback", e)
-                val fallbackReply = synthesizeLocalClinicalResponse("Voice Summary", isTe, currentScope)
-                _chatMessages.value = _chatMessages.value.map { msg ->
-                    if (msg.id == streamingId) msg.copy(text = fallbackReply, quickSuggestions = suggestions) else msg
+                Log.e(TAG, "Gemini multimodal audio failed", e)
+                if (accumulatedText.isBlank()) {
+                    _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingId }
+                } else {
+                    saveChatSession()
                 }
-                saveChatSession()
-                handleVoiceReplyReady(
-                    messageId = streamingId,
-                    finalReply = fallbackReply,
-                    isTelugu = isTe,
-                    fromVoiceChat = fromVoiceChat,
-                    speakResponseAloud = speakResponseAloud
-                )
+                val friendlyError = sanitizeAiError(e, isTe)
+                _aiError.value = friendlyError
+                if (fromVoiceChat) {
+                    _voiceErrorMessage.value = friendlyError
+                    _voiceChatState.value = VoiceChatState.ERROR
+                }
             } finally {
                 _isProcessing.value = false
             }
@@ -1641,6 +1852,26 @@ class AiAssistantViewModel(
         )
     }
 
+    private fun buildGeminiChatHistory(recentHistory: List<AiChatMessage>): List<Content> {
+        val valid = recentHistory.filter { it.text.isNotBlank() }
+        val alternating = mutableListOf<Content>()
+        var expectUser = true
+        for (msg in valid) {
+            if (expectUser && msg.sender == MessageSender.USER) {
+                alternating.add(content(role = "user") { text(msg.text.take(500)) })
+                expectUser = false
+            } else if (!expectUser && msg.sender == MessageSender.ASSISTANT) {
+                alternating.add(content(role = "model") { text(msg.text.take(600)) })
+                expectUser = true
+            }
+        }
+        // History passed to startChat() must end on a "model" turn before calling sendMessageStream()
+        if (alternating.size % 2 != 0) {
+            alternating.removeAt(alternating.lastIndex)
+        }
+        return alternating.takeLast(6)
+    }
+
     private fun buildGeminiClinicalPrompt(
         userQuery: String,
         isTelugu: Boolean,
@@ -1649,18 +1880,21 @@ class AiAssistantViewModel(
         forVoice: Boolean = false
     ): String {
         val sb = StringBuilder()
-        sb.appendLine("You are JeevaSutra's intelligent health & general voice/chat assistant. You help the user understand their personal medical reports, medications, and vital telemetry, and you can also discuss general health, wellness, nutrition, lifestyle, or any everyday topic they bring up.")
-        sb.appendLine("Guidelines:")
-        sb.appendLine("- Reply strictly in ${if (isTelugu) "Telugu (తెలుగు)" else "English"}.")
-        sb.appendLine("- When the user asks about their personal medical reports, lab markers, medications, or vitals, ground every numerical claim strictly in the patient data below; clearly state if a specific measurement is not recorded.")
-        sb.appendLine("- When the user asks about general topics or anything outside their reports, answer helpfully and accurately.")
+        sb.appendLine("Response Language: ${if (isTelugu) "Telugu (తెలుగు)" else "English"}.")
         if (forVoice) {
-            sb.appendLine("- VOICE MODE: Respond in warm, natural, spoken conversational sentences without markdown formatting, asterisks, bullet symbols, or hashtags. Keep answers concise (about 3-5 sentences) so they are pleasant to listen to, unless the user asks for a detailed walkthrough.")
+            sb.appendLine("Mode: VOICE CHAT — respond in natural, warm spoken sentences (3-5 sentences) without markdown, asterisks, bullets, or hashtags.")
         } else {
-            sb.appendLine("- Keep explanations warm, structured, easy for a patient to understand, and under 250 words unless asked for detail.")
+            sb.appendLine("Mode: TEXT CHAT — warm, clear, structured, under 250 words unless asked for detail.")
         }
-        sb.appendLine("- For medical or treatment questions, gently remind the user to consult their physician before changing medications or care plans.")
         sb.appendLine()
+
+        if (!_aiDataConsentGranted.value) {
+            sb.appendLine("Personal health data sharing is disabled by user preference. Do not assume any personal vitals, labs, or medications.")
+            sb.appendLine()
+            sb.appendLine("=== USER QUESTION ===")
+            sb.appendLine(userQuery)
+            return sb.toString()
+        }
 
         sb.appendLine("=== PATIENT PROFILE ===")
         val profile = cachedProfile
@@ -1687,17 +1921,39 @@ class AiAssistantViewModel(
         }
         sb.appendLine()
 
-        sb.appendLine("=== RECENT VITAL READINGS (${cachedVitals.size}) ===")
+        sb.appendLine("=== LATEST VITALS SNAPSHOT & RECENT READINGS (${cachedVitals.size}) ===")
         if (cachedVitals.isEmpty()) {
-            sb.appendLine("None recorded.")
+            sb.appendLine("No vital readings recorded yet.")
         } else {
             val dateFmt = SimpleDateFormat("dd MMM yyyy HH:mm", Locale.US)
-            cachedVitals.take(10).forEach { v ->
+            val sortedVitals = cachedVitals.sortedByDescending { it.timestamp }
+
+            val latestBp = sortedVitals.firstOrNull { (it.type == "BLOOD_PRESSURE" || it.type == "BP") && it.systolic != null && it.diastolic != null }
+            val latestHr = sortedVitals.firstOrNull { (it.type == "HEART_RATE" || it.type == "PULSE") && it.heartRateBpm != null }
+            val latestSpo2 = sortedVitals.firstOrNull { (it.type == "OXYGEN_SATURATION" || it.type == "SPO2") && it.spo2Percent != null }
+            val latestGlucose = sortedVitals.firstOrNull { (it.type == "BLOOD_GLUCOSE" || it.type == "GLUCOSE") && it.glucoseMgDl != null }
+            val latestWeight = sortedVitals.firstOrNull { it.type == "WEIGHT" && it.weightKg != null }
+
+            sb.appendLine("Latest Blood Pressure: ${latestBp?.let { "${it.systolic!!.toInt()}/${it.diastolic!!.toInt()} mmHg on ${dateFmt.format(Date(it.timestamp))}" } ?: "Not recorded"}")
+            sb.appendLine("Latest Heart Rate: ${latestHr?.let { "${it.heartRateBpm!!.toInt()} BPM on ${dateFmt.format(Date(it.timestamp))}" } ?: "Not recorded"}")
+            sb.appendLine("Latest Blood Oxygen (SpO2): ${latestSpo2?.let { "${it.spo2Percent!!.toInt()}% on ${dateFmt.format(Date(it.timestamp))}" } ?: "Not recorded"}")
+            sb.appendLine("Latest Blood Glucose: ${latestGlucose?.let { "${it.glucoseMgDl!!.toInt()} mg/dL on ${dateFmt.format(Date(it.timestamp))}" } ?: "Not recorded"}")
+            sb.appendLine("Latest Weight: ${latestWeight?.let { "${it.weightKg} kg on ${dateFmt.format(Date(it.timestamp))}" } ?: "Not recorded"}")
+            sb.appendLine("Recent Log:")
+
+            sortedVitals.take(20).forEach { v ->
                 val valueStr = when {
-                    v.type == "BLOOD_PRESSURE" && v.systolic != null && v.diastolic != null ->
+                    (v.type == "BLOOD_PRESSURE" || v.type == "BP") && v.systolic != null && v.diastolic != null ->
                         "${v.systolic.toInt()}/${v.diastolic.toInt()} mmHg"
-                    v.type == "WEIGHT" && v.weightKg != null -> "${v.weightKg} kg"
-                    else -> v.type
+                    (v.type == "HEART_RATE" || v.type == "PULSE") && v.heartRateBpm != null ->
+                        "${v.heartRateBpm.toInt()} BPM"
+                    (v.type == "OXYGEN_SATURATION" || v.type == "SPO2") && v.spo2Percent != null ->
+                        "${v.spo2Percent.toInt()}%"
+                    (v.type == "BLOOD_GLUCOSE" || v.type == "GLUCOSE") && v.glucoseMgDl != null ->
+                        "${v.glucoseMgDl.toInt()} mg/dL"
+                    v.type == "WEIGHT" && v.weightKg != null ->
+                        "${v.weightKg} kg"
+                    else -> "Unparsed (${v.type})"
                 }
                 val note = v.notes.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
                 sb.appendLine("- ${v.type}: $valueStr on ${dateFmt.format(Date(v.timestamp))}$note")

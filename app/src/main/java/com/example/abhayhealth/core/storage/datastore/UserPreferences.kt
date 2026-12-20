@@ -22,6 +22,7 @@ class UserPreferences(private val context: Context) {
         val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
         val KEY_MED_REMINDERS_ENABLED = booleanPreferencesKey("med_reminders_enabled")
         val KEY_BACKUP_GMAIL = stringPreferencesKey("optional_backup_gmail")
+        val KEY_AI_DATA_CONSENT_GRANTED = booleanPreferencesKey("ai_data_consent_granted")
     }
 
     val isOnboardingCompleted: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -85,6 +86,16 @@ class UserPreferences(private val context: Context) {
             } else {
                 preferences[KEY_BACKUP_GMAIL] = email.trim()
             }
+        }
+    }
+
+    val isAiDataConsentGranted: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[KEY_AI_DATA_CONSENT_GRANTED] ?: false
+    }
+
+    suspend fun setAiDataConsentGranted(granted: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_AI_DATA_CONSENT_GRANTED] = granted
         }
     }
 }

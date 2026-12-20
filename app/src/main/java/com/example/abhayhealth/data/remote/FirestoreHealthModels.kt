@@ -86,6 +86,8 @@ data class VitalReadingDoc(
     val diastolic: Double? = null,
     val weightKg: Double? = null,
     val glucoseMgDl: Double? = null,
+    val heartRateBpm: Double? = null,
+    val spo2Percent: Double? = null,
     val timestamp: Long = 0L,
     val notes: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
