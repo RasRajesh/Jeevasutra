@@ -13,12 +13,20 @@ class VitalReadingRepository(
         return vitalReadingDao.getAllReadingsByAccount(accountUid)
     }
 
+    suspend fun getAllReadingsListSync(accountUid: String): List<VitalReadingEntity> = withContext(Dispatchers.IO) {
+        vitalReadingDao.getAllReadingsListSync(accountUid)
+    }
+
     fun getReadingsByType(accountUid: String, type: VitalType): Flow<List<VitalReadingEntity>> {
         return vitalReadingDao.getReadingsByType(accountUid, type.name)
     }
 
     suspend fun insertReading(reading: VitalReadingEntity): Long = withContext(Dispatchers.IO) {
         vitalReadingDao.insertReading(reading)
+    }
+
+    suspend fun insertReadings(readings: List<VitalReadingEntity>): List<Long> = withContext(Dispatchers.IO) {
+        vitalReadingDao.insertReadings(readings)
     }
 
     suspend fun deleteReading(reading: VitalReadingEntity): Int = withContext(Dispatchers.IO) {
