@@ -125,7 +125,8 @@ fun HomeScreen(
     onOpenHealthDashboard: () -> Unit = {},
     onOpenDoctorVisitPack: () -> Unit = {},
     onOpenDoctorMetricsPdf: () -> Unit = onOpenDoctorVisitPack,
-    onOpenVisualHealth: () -> Unit = {}
+    onOpenVisualHealth: () -> Unit = {},
+    onOpenConnectedHealth: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showManualAddVitalDialog by remember { mutableStateOf(false) }
@@ -147,7 +148,6 @@ fun HomeScreen(
     val todayMedications by viewModel.todayMedications.collectAsState()
     var selectedBiomarkerModal by remember { mutableStateOf<SelectedBiomarkerModal?>(null) }
     var selectedMedicationForPopup by remember { mutableStateOf<PrescriptionMedicationEntity?>(null) }
-    var showCameraPulseScanner by remember { mutableStateOf(false) }
 
     val greetingText = if (!patientName.isNullOrBlank()) {
         stringResource(id = R.string.home_greeting_user, patientName!!)
@@ -469,13 +469,13 @@ fun HomeScreen(
                         }
                     }
 
-                    // Tile 2: 8-Sec Heart Check
+                    // Tile 2: Connected Health & Telemetry
                     Card(
-                        onClick = { showCameraPulseScanner = true },
+                        onClick = onOpenConnectedHealth,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f))
                     ) {
                         Column(
                             modifier = Modifier
@@ -485,21 +485,21 @@ fun HomeScreen(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.errorContainer,
+                                color = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(44.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(imageVector = Icons.Default.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(24.dp))
+                                    Icon(imageVector = Icons.Default.HealthAndSafety, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = if (isTelugu) "❤️ గుండె స్పందన" else "❤️ 8-Sec Heart Check",
+                                text = if (isTelugu) "⌚ హెల్త్ కనెక్ట్" else "⌚ Health Connect",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = if (isTelugu) "కెమెరా PPG" else "Camera PPG",
+                                text = if (isTelugu) "సింక్ & డివైసెస్" else "Sync & Devices",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -667,7 +667,7 @@ fun HomeScreen(
                     val lower = name.lowercase()
                     when {
                         lower.contains("heart") || lower.contains("pulse") -> {
-                            showCameraPulseScanner = true
+                            viewModel.showAddVitalDialog(true)
                         }
                         lower.contains("pressure") || lower == "bp" -> {
                             viewModel.showAddVitalDialog(true)
@@ -828,38 +828,6 @@ fun HomeScreen(
             },
             onSnooze15m = { _ ->
                 selectedMedicationForPopup = null
-            }
-        )
-    }
-
-    if (showCameraPulseScanner) {
-        CameraHeartRateScannerDialog(
-            onDismissRequest = { showCameraPulseScanner = false },
-            onHeartRateScanned = { bpm, sys, dia, _ ->
-                viewModel.addVitalReading(
-                    type = "HEART_RATE",
-                    systolic = null,
-                    diastolic = null,
-                    weightKg = null,
-                    notes = "Camera Optical PPG Pulse Scan",
-                    glucoseMgDl = null,
-                    heartRateBpm = bpm,
-                    spo2Percent = null
-                )
-                viewModel.addVitalReading(
-                    type = "BLOOD_PRESSURE",
-                    systolic = sys,
-                    diastolic = dia,
-                    weightKg = null,
-                    notes = "Camera Optical PPG Pulse Wave Estimate",
-                    glucoseMgDl = null,
-                    heartRateBpm = null,
-                    spo2Percent = null
-                )
-            },
-            onSwitchToExternalDevice = {
-                showCameraPulseScanner = false
-                viewModel.showAddVitalDialog(true)
             }
         )
     }
