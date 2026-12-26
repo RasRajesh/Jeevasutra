@@ -79,6 +79,15 @@ class AppVoiceCommandExecutor(
                             if (isTelugu) "గుండె స్పందన రీడింగ్స్ ఇంకా నమోదు కాలేదు." else "No Heart Rate readings found in your records."
                         }
                     }
+                    "OXYGEN_SATURATION" -> {
+                        val spo2 = vitals.firstOrNull { it.type.contains("OXYGEN") || it.spo2Percent != null }
+                        if (spo2?.spo2Percent != null) {
+                            if (isTelugu) "మీ చివరి ఆక్సిజన్ స్థాయి (SpO₂): ${spo2.spo2Percent.toInt()}%"
+                            else "Your latest Blood Oxygen (SpO₂) reading is ${spo2.spo2Percent.toInt()}%."
+                        } else {
+                            if (isTelugu) "SpO₂ రీడింగ్స్ ఇంకా నమోదు కాలేదు." else "No SpO₂ readings recorded yet."
+                        }
+                    }
                     else -> {
                         val sugar = vitals.firstOrNull { it.type.contains("GLUCOSE") }
                         if (sugar?.glucoseMgDl != null) {

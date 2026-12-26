@@ -294,6 +294,8 @@ class MedicalReportExportManager(
                             diastolic = local.diastolic,
                             weightKg = local.weightKg,
                             glucoseMgDl = local.glucoseMgDl,
+                            heartRateBpm = local.heartRateBpm,
+                            spo2Percent = local.spo2Percent,
                             timestamp = local.timestamp,
                             notes = local.notes
                         )

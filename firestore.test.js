@@ -350,12 +350,48 @@ test("Vitals: owner CRUD, valid enum, numeric validation, cross-user denial", as
     })
   );
 
+  // HEART_RATE vital create & update succeeds
+  const hrRef = aliceDb.collection("users").doc(ALICE_UID).collection("vitals").doc("vital_hr_1");
+  await assertSucceeds(
+    hrRef.set({
+      userId: ALICE_UID,
+      localVitalId: 12,
+      type: "HEART_RATE",
+      heartRateBpm: 74,
+      timestamp: 1700000060000,
+      notes: "Camera Optical PPG Pulse Scan",
+      createdAt: pastTimestamp(10000),
+      updatedAt: pastTimestamp(3000),
+    })
+  );
+
+  // OXYGEN_SATURATION (SpO2) vital create & update succeeds
+  const spo2Ref = aliceDb.collection("users").doc(ALICE_UID).collection("vitals").doc("vital_spo2_1");
+  await assertSucceeds(
+    spo2Ref.set({
+      userId: ALICE_UID,
+      localVitalId: 13,
+      type: "OXYGEN_SATURATION",
+      spo2Percent: 98,
+      timestamp: 1700000065000,
+      notes: "Camera Optical PPG Dual-Channel SpO2 Estimate",
+      createdAt: pastTimestamp(10000),
+      updatedAt: pastTimestamp(3000),
+    })
+  );
+  await assertSucceeds(
+    spo2Ref.update({
+      spo2Percent: 99,
+      updatedAt: pastTimestamp(500),
+    })
+  );
+
   // Invalid type enum rejected
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).collection("vitals").doc("vital_bad").set({
       userId: ALICE_UID,
       localVitalId: 2,
-      type: "HEART_RATE",
+      type: "UNKNOWN_VITAL",
       timestamp: 1700000000000,
       notes: "",
       createdAt: pastTimestamp(10000),
@@ -367,6 +403,8 @@ test("Vitals: owner CRUD, valid enum, numeric validation, cross-user denial", as
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("vitals").get());
   await assertSucceeds(vitalRef.delete());
   await assertSucceeds(glucoseRef.delete());
+  await assertSucceeds(hrRef.delete());
+  await assertSucceeds(spo2Ref.delete());
 });
 
 // --- 7. Symptoms (/users/{userId}/symptoms/{symptomId}) ---

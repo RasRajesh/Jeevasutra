@@ -11,7 +11,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,22 +54,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 
 /**
- * Optical PPG Heart-Rate Scanner Dialog.
- * Uses real smartphone camera lens + LED flash PPG analysis with signal-quality validation.
+ * Optical PPG Heart-Rate, Blood Pressure & SpO₂ Scanner Dialog.
+ * Uses smartphone rear camera lens + LED flash optical PPG analysis locally on-device.
  */
 @Composable
 fun CameraHeartRateScannerDialog(
     onDismissRequest: () -> Unit,
-    onHeartRateScanned: (heartRateBpm: Double, systolicBp: Double, diastolicBp: Double) -> Unit,
+    onHeartRateScanned: (heartRateBpm: Double, systolicBp: Double, diastolicBp: Double, spo2Percent: Double) -> Unit,
     onSwitchToExternalDevice: () -> Unit
 ) {
     val context = LocalContext.current
@@ -99,6 +98,7 @@ fun CameraHeartRateScannerDialog(
     var currentBpm by remember { mutableIntStateOf(0) }
     var currentSystolic by remember { mutableIntStateOf(120) }
     var currentDiastolic by remember { mutableIntStateOf(80) }
+    var currentSpo2 by remember { mutableIntStateOf(98) }
     var signalQuality by remember { mutableStateOf(PpgSignalQuality.NO_FINGER) }
     var progressPercent by remember { mutableFloatStateOf(0f) }
     var isMeasurementComplete by remember { mutableStateOf(false) }
@@ -108,6 +108,7 @@ fun CameraHeartRateScannerDialog(
             currentBpm = result.heartRateBpm
             currentSystolic = result.estimatedSystolicBp
             currentDiastolic = result.estimatedDiastolicBp
+            currentSpo2 = result.estimatedSpo2Percent
             signalQuality = result.signalQuality
             progressPercent = result.progressPercent
             isMeasurementComplete = result.isComplete
@@ -161,7 +162,10 @@ fun CameraHeartRateScannerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
@@ -179,11 +183,11 @@ fun CameraHeartRateScannerDialog(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "Camera PPG Heart Rate Scanner",
+                                text = "Camera PPG Vitals Scanner",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = "Photoplethysmography (Fingertip & Flash)",
+                                text = "Heart Rate • Blood Pressure • SpO₂",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -218,59 +222,92 @@ fun CameraHeartRateScannerDialog(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Optical Heart-Rate measurement requires camera access to illuminate fingertip capillaries with flash LED.",
+                            text = "Optical PPG measurement requires camera access to illuminate fingertip capillaries with flash LED locally on-device.",
                             style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                        Button(
+                            onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                            modifier = Modifier.testTag("grant_camera_ppg_button")
+                        ) {
                             Text("Grant Camera Access")
                         }
                     }
                 } else if (isMeasurementComplete) {
-                    // Completed Measurement
+                    // Completed Measurement displaying all 3 vitals
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(12.dp)
+                        modifier = Modifier.padding(vertical = 8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
                             tint = Color(0xFF2E7D32),
-                            modifier = Modifier.size(56.dp)
+                            modifier = Modifier.size(52.dp)
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Optical Scan Completed",
+                            text = "Optical PPG Scan Completed",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = Color(0xFF2E7D32)
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "$currentBpm BPM  •  $currentSystolic/$currentDiastolic mmHg",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.error
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PpgMetricTile(
+                                label = "Heart Rate",
+                                value = "$currentBpm",
+                                unit = "BPM",
+                                accentColor = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f)
                             )
-                        )
+                            PpgMetricTile(
+                                label = "BP Est.",
+                                value = "$currentSystolic/$currentDiastolic",
+                                unit = "mmHg",
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PpgMetricTile(
+                                label = "SpO₂ Est.",
+                                value = "$currentSpo2%",
+                                unit = "O₂ Sat",
+                                accentColor = Color(0xFF00695C),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Validated Optical Pulse Rate & PPG Wave BP Estimate",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Wellness estimates only — verify clinical decisions with a medical BP cuff or pulse oximeter.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
 
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
 
                         Button(
                             onClick = {
-                                onHeartRateScanned(currentBpm.toDouble(), currentSystolic.toDouble(), currentDiastolic.toDouble())
+                                onHeartRateScanned(
+                                    currentBpm.toDouble(),
+                                    currentSystolic.toDouble(),
+                                    currentDiastolic.toDouble(),
+                                    currentSpo2.toDouble()
+                                )
                                 onDismissRequest()
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("save_ppg_vitals_button"),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Save Heart Rate & PPG BP Estimate")
+                            Text("Save Heart Rate, BP & SpO₂")
                         }
                     }
                 } else {
@@ -278,7 +315,7 @@ fun CameraHeartRateScannerDialog(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(130.dp)
+                            modifier = Modifier.size(120.dp)
                         ) {
                             Surface(
                                 shape = CircleShape,
@@ -295,7 +332,7 @@ fun CameraHeartRateScannerDialog(
                                 } else {
                                     MaterialTheme.colorScheme.surfaceVariant
                                 },
-                                modifier = Modifier.size(90.dp)
+                                modifier = Modifier.size(84.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -306,25 +343,43 @@ fun CameraHeartRateScannerDialog(
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(40.dp)
                                     )
                                 }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                        Text(
-                            text = if (currentBpm > 0 && signalQuality == PpgSignalQuality.GOOD) {
-                                "$currentBpm BPM"
-                            } else {
-                                "-- BPM"
-                            },
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        val hasLiveSignal = currentBpm > 0 && signalQuality == PpgSignalQuality.GOOD
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PpgMetricTile(
+                                label = "Heart Rate",
+                                value = if (hasLiveSignal) "$currentBpm" else "--",
+                                unit = "BPM",
+                                accentColor = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PpgMetricTile(
+                                label = "BP Est.",
+                                value = if (hasLiveSignal) "$currentSystolic/$currentDiastolic" else "--/--",
+                                unit = "mmHg",
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PpgMetricTile(
+                                label = "SpO₂ Est.",
+                                value = if (hasLiveSignal) "$currentSpo2%" else "--%",
+                                unit = "O₂ Sat",
+                                accentColor = Color(0xFF00695C),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         // Signal Quality Status Badge
                         Surface(
@@ -362,7 +417,7 @@ fun CameraHeartRateScannerDialog(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         LinearProgressIndicator(
                             progress = { progressPercent },
@@ -374,15 +429,15 @@ fun CameraHeartRateScannerDialog(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Validation Card Note
+                        // Transparent Optical PPG & Privacy Wellness Notice
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "💡 Optical PPG Heart Rate (BPM). Note: Camera optical PPG measures pulse rate (BPM) only and cannot measure Blood Pressure (BP). For accurate Blood Pressure, please use an Omron/A&D cuff-based BP monitor or enter verified readings.",
+                                text = "Optical PPG estimates Heart Rate (BPM), Blood Pressure (mmHg), and SpO₂ (%) locally on-device for wellness tracking only. Not a medical device—verify clinical decisions with a cleared BP cuff or pulse oximeter.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -404,6 +459,45 @@ fun CameraHeartRateScannerDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PpgMetricTile(
+    label: String,
+    value: String,
+    unit: String,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = accentColor.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = accentColor,
+                maxLines = 1
+            )
+            Text(
+                text = unit,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -100,9 +101,13 @@ class FirestoreHealthRepository(
     private fun medicineIntakeLogsCollection(userId: String) =
         userDocRef(userId).collection("medicine_intake_logs")
 
+    fun isCloudSyncAuthorized(userId: String): Boolean =
+        userId.isNotBlank() && isActiveUser(userId)
+
     // --- Real-time & Offline-Cached Streams (MetadataChanges.INCLUDE) ---
 
     fun observeUserAccount(userId: String): Flow<UserAccountDoc?> {
+        if (!isCloudSyncAuthorized(userId)) return emptyFlow()
         val docRef = userDocRef(userId)
         return docRef.snapshots(MetadataChanges.INCLUDE)
             .map { snapshot ->
@@ -124,6 +129,7 @@ class FirestoreHealthRepository(
     }
 
     fun observePatientProfile(userId: String): Flow<PatientProfileDoc?> {
+        if (!isCloudSyncAuthorized(userId)) return emptyFlow()
         val docRef = profileDocRef(userId)
         return docRef.snapshots(MetadataChanges.INCLUDE)
             .map { snapshot ->
@@ -145,6 +151,7 @@ class FirestoreHealthRepository(
     }
 
     fun observeMedicalRecords(userId: String): Flow<List<MedicalRecordDoc>> {
+        if (!isCloudSyncAuthorized(userId)) return emptyFlow()
         val col = recordsCollection(userId)
         return col.orderBy("recordDate", Query.Direction.DESCENDING)
             .snapshots(MetadataChanges.INCLUDE)
@@ -165,6 +172,7 @@ class FirestoreHealthRepository(
     }
 
     fun observeMedications(userId: String): Flow<List<MedicationDoc>> {
+        if (!isCloudSyncAuthorized(userId)) return emptyFlow()
         val col = medicationsCollection(userId)
         return col.orderBy("createdAtTimestamp", Query.Direction.ASCENDING)
             .snapshots(MetadataChanges.INCLUDE)
@@ -185,6 +193,7 @@ class FirestoreHealthRepository(
     }
 
     fun observeVitals(userId: String): Flow<List<VitalReadingDoc>> {
+        if (!isCloudSyncAuthorized(userId)) return emptyFlow()
         val col = vitalsCollection(userId)
         return col.orderBy("timestamp", Query.Direction.ASCENDING)
             .snapshots(MetadataChanges.INCLUDE)
@@ -205,6 +214,7 @@ class FirestoreHealthRepository(
     }
 
     fun observeSymptoms(userId: String): Flow<List<SymptomLogDoc>> {
+        if (!isCloudSyncAuthorized(userId)) return emptyFlow()
         val col = symptomsCollection(userId)
         return col.orderBy("timestamp", Query.Direction.DESCENDING)
             .snapshots(MetadataChanges.INCLUDE)
@@ -225,6 +235,7 @@ class FirestoreHealthRepository(
     }
 
     fun observeMedicineIntakeLogs(userId: String): Flow<List<MedicineIntakeLogDoc>> {
+        if (!isCloudSyncAuthorized(userId)) return emptyFlow()
         val col = medicineIntakeLogsCollection(userId)
         return col.orderBy("takenAtTimestamp", Query.Direction.DESCENDING)
             .snapshots(MetadataChanges.INCLUDE)
@@ -250,6 +261,12 @@ class FirestoreHealthRepository(
      * for doctor-shareable clinical progress PDF summaries.
      */
     suspend fun fetchFirestoreHealthSnapshot(userId: String): FirestoreHealthSnapshot {
+        if (!isCloudSyncAuthorized(userId)) {
+            return FirestoreHealthSnapshot(
+                isFromCache = true,
+                fetchedAtMillis = System.currentTimeMillis()
+            )
+        }
         val accountSnap = runCatching { userDocRef(userId).getOfflineResilient() }.getOrNull()
         val profileSnap = runCatching { profileDocRef(userId).getOfflineResilient() }.getOrNull()
         val vitalsSnap = runCatching {
@@ -409,6 +426,7 @@ class FirestoreHealthRepository(
         displayName: String?,
         phoneNumber: String? = null
     ) {
+        if (!isCloudSyncAuthorized(userId)) return
         val docRef = userDocRef(userId)
         try {
             val snap = docRef.getOfflineResilient()
@@ -455,6 +473,7 @@ class FirestoreHealthRepository(
     }
 
     suspend fun upsertPatientProfile(profile: PatientProfile) {
+        if (!isCloudSyncAuthorized(profile.accountUid)) return
         val docRef = profileDocRef(profile.accountUid)
         val cleanName = profile.fullName.trim().ifBlank { "Patient" }.take(120)
         val cleanLang = profile.preferredLanguage.trim().ifBlank { "English" }.take(40)
@@ -523,6 +542,7 @@ class FirestoreHealthRepository(
         record: MedicalRecord,
         extractedInfo: ExtractedMedicalInfo? = null
     ) {
+        if (!isCloudSyncAuthorized(record.accountUid)) return
         val docId = "rec_${record.id}"
         val docRef = recordsCollection(record.accountUid).document(docId)
         val cleanTitle = record.title.trim().ifBlank { "Medical Document" }.take(200)
@@ -592,6 +612,7 @@ class FirestoreHealthRepository(
     }
 
     suspend fun deleteMedicalRecord(userId: String, localRecordId: Long) {
+        if (!isCloudSyncAuthorized(userId)) return
         val docRef = recordsCollection(userId).document("rec_$localRecordId")
         try {
             val task = docRef.delete()
@@ -609,6 +630,7 @@ class FirestoreHealthRepository(
     // --- Medications ---
 
     suspend fun upsertMedication(medication: PrescriptionMedicationEntity) {
+        if (!isCloudSyncAuthorized(medication.accountUid)) return
         val docId = sanitizeId(medication.id)
         val docRef = medicationsCollection(medication.accountUid).document(docId)
         val cleanName = medication.name.trim().ifBlank { "Medication" }.take(160)
@@ -654,6 +676,7 @@ class FirestoreHealthRepository(
     }
 
     suspend fun deleteMedication(userId: String, medicationId: String) {
+        if (!isCloudSyncAuthorized(userId)) return
         val docRef = medicationsCollection(userId).document(sanitizeId(medicationId))
         try {
             val task = docRef.delete()
@@ -671,11 +694,14 @@ class FirestoreHealthRepository(
     // --- Vitals ---
 
     suspend fun upsertVitalReading(vital: VitalReadingEntity) {
+        if (!isCloudSyncAuthorized(vital.accountUid)) return
         val docId = "vital_${vital.id}"
         val docRef = vitalsCollection(vital.accountUid).document(docId)
         val cleanType = when (vital.type) {
             "WEIGHT" -> "WEIGHT"
             "BLOOD_GLUCOSE" -> "BLOOD_GLUCOSE"
+            "HEART_RATE" -> "HEART_RATE"
+            "OXYGEN_SATURATION" -> "OXYGEN_SATURATION"
             else -> "BLOOD_PRESSURE"
         }
         val cleanNotes = vital.notes.take(1000)
@@ -693,6 +719,8 @@ class FirestoreHealthRepository(
                     vital.diastolic?.let { put("diastolic", it) }
                     vital.weightKg?.let { put("weightKg", it) }
                     vital.glucoseMgDl?.let { put("glucoseMgDl", it) }
+                    vital.heartRateBpm?.let { put("heartRateBpm", it) }
+                    vital.spo2Percent?.let { put("spo2Percent", it) }
                     put("createdAt", FieldValue.serverTimestamp())
                     put("updatedAt", FieldValue.serverTimestamp())
                 }
@@ -709,6 +737,8 @@ class FirestoreHealthRepository(
                     "diastolic" to (vital.diastolic ?: FieldValue.delete()),
                     "weightKg" to (vital.weightKg ?: FieldValue.delete()),
                     "glucoseMgDl" to (vital.glucoseMgDl ?: FieldValue.delete()),
+                    "heartRateBpm" to (vital.heartRateBpm ?: FieldValue.delete()),
+                    "spo2Percent" to (vital.spo2Percent ?: FieldValue.delete()),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 val task = docRef.update(updateMap)
@@ -725,6 +755,7 @@ class FirestoreHealthRepository(
     }
 
     suspend fun deleteVitalReading(userId: String, localVitalId: Long) {
+        if (!isCloudSyncAuthorized(userId)) return
         val docRef = vitalsCollection(userId).document("vital_$localVitalId")
         try {
             val task = docRef.delete()
@@ -742,6 +773,7 @@ class FirestoreHealthRepository(
     // --- Symptoms ---
 
     suspend fun upsertSymptomLog(symptom: SymptomLogEntity) {
+        if (!isCloudSyncAuthorized(symptom.accountUid)) return
         val docId = "sym_${symptom.id}"
         val docRef = symptomsCollection(symptom.accountUid).document(docId)
         val cleanName = symptom.symptomName.trim().ifBlank { "Symptom" }.take(160)
@@ -800,6 +832,7 @@ class FirestoreHealthRepository(
     }
 
     suspend fun deleteSymptomLog(userId: String, localSymptomId: Long) {
+        if (!isCloudSyncAuthorized(userId)) return
         val docRef = symptomsCollection(userId).document("sym_$localSymptomId")
         try {
             val task = docRef.delete()
@@ -817,6 +850,7 @@ class FirestoreHealthRepository(
     // --- Medicine Intake Logs (Persistent History) ---
 
     suspend fun upsertMedicineIntakeLog(log: MedicineIntakeLogEntity) {
+        if (!isCloudSyncAuthorized(log.accountUid)) return
         val docId = sanitizeId(log.id)
         val docRef = medicineIntakeLogsCollection(log.accountUid).document(docId)
         val cleanMedId = sanitizeId(log.medicationId)
@@ -873,6 +907,7 @@ class FirestoreHealthRepository(
     }
 
     suspend fun deleteMedicineIntakeLog(userId: String, logId: String) {
+        if (!isCloudSyncAuthorized(userId)) return
         val docRef = medicineIntakeLogsCollection(userId).document(sanitizeId(logId))
         try {
             val task = docRef.delete()
@@ -890,6 +925,7 @@ class FirestoreHealthRepository(
     // --- Complete Account Deletion ---
 
     suspend fun deleteAllUserData(userId: String) {
+        if (!isCloudSyncAuthorized(userId)) return
         val collections = listOf(
             recordsCollection(userId),
             medicationsCollection(userId),

@@ -13,6 +13,9 @@ interface VitalReadingDao {
     @Query("SELECT * FROM vital_readings WHERE accountUid = :accountUid ORDER BY timestamp ASC")
     fun getAllReadingsByAccount(accountUid: String): Flow<List<VitalReadingEntity>>
 
+    @Query("SELECT * FROM vital_readings WHERE accountUid = :accountUid ORDER BY timestamp ASC")
+    fun getAllReadingsListSync(accountUid: String): List<VitalReadingEntity>
+
     @Query("SELECT * FROM vital_readings WHERE accountUid = :accountUid AND type = :type ORDER BY timestamp ASC")
     fun getReadingsByType(accountUid: String, type: String): Flow<List<VitalReadingEntity>>
 

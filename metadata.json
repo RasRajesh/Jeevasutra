@@ -1,8 +1,6 @@
 {
-  "name": "AbhayHealth",
-  "description": "Your longitudinal health journey, medical records, and medication tracker.",
+  "name": "JeevaSutra",
+  "description": "Your longitudinal health journey, medical records, medication tracker, and AI health assistant.",
   "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -76,6 +76,12 @@ class MeViewModel(
         initialValue = false
     )
 
+    val isAiDataConsentGranted: StateFlow<Boolean> = userPreferencesRepository.isAiDataConsentGranted.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
     val accountPhoneNumber: StateFlow<String?> = authRepository.authState.map { state ->
         when (state) {
             is AuthState.Authenticated -> state.user.phoneNumber
@@ -179,6 +185,12 @@ class MeViewModel(
     fun setAiSummaryEnabled(enabled: Boolean) {
         viewModelScope.launch(dispatcherProvider.main) {
             userPreferencesRepository.setAiSummaryEnabled(enabled)
+        }
+    }
+
+    fun setAiDataConsentGranted(granted: Boolean) {
+        viewModelScope.launch(dispatcherProvider.main) {
+            userPreferencesRepository.setAiDataConsentGranted(granted)
         }
     }
 

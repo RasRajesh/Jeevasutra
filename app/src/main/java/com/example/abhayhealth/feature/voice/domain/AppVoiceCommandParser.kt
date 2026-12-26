@@ -4,12 +4,18 @@ import com.example.abhayhealth.feature.healthintelligence.domain.VisualCategory
 
 object AppVoiceCommandParser {
 
+    /**
+     * Parses ONLY explicit imperative app-navigation or mutation commands.
+     * Health questions ("What is my heart rate?", "How is my blood pressure?",
+     * "Check my hemoglobin", "What is my SpO2?") intentionally return [AppVoiceCommand.None]
+     * so they are answered accurately by the Gemini AI Assistant with full clinical context.
+     */
     fun parseSpokenCommand(spokenText: String): AppVoiceCommand {
         val lower = spokenText.lowercase().trim()
 
         if (lower.isBlank()) return AppVoiceCommand.None
 
-        // 1. Language Switch Commands
+        // 1. Explicit Language Switch Commands
         if (lower.contains("telugu") || lower.contains("తెలుగు")) {
             if (lower.contains("switch") || lower.contains("change") || lower.contains("మార్చు") || lower.contains("భాష")) {
                 return AppVoiceCommand.SwitchLanguage("Telugu")
@@ -21,7 +27,7 @@ object AppVoiceCommandParser {
             }
         }
 
-        // 2. Add Medication Commands
+        // 2. Explicit Add Medication Commands
         if (lower.contains("add medicine") || lower.contains("add tablet") || lower.contains("మందు జోడించు") || lower.contains("మందు వేసుకో") || lower.contains("add prescription")) {
             val medName = extractMedicineName(lower)
             val dosage = extractDosage(lower)
@@ -29,23 +35,50 @@ object AppVoiceCommandParser {
             return AppVoiceCommand.AddMedication(name = medName, dosage = dosage, timeSlot = slot)
         }
 
-        // 3. Heart Rate PPG Check Commands
-        if (lower.contains("heart check") || lower.contains("heart rate") || lower.contains("pulse check") || lower.contains("గుండె స్పందన") || lower.contains("పల్స్")) {
+        val isImperativeLaunch = lower.startsWith("open ") ||
+            lower.startsWith("start ") ||
+            lower.startsWith("launch ") ||
+            lower.startsWith("run ") ||
+            lower.contains("open ") ||
+            lower.contains("start ") ||
+            lower.contains("తెరువు") ||
+            lower.contains("ప్రారంభించు")
+
+        // 3. Explicit Heart Rate PPG Scanner Launch Commands (not questions like "What is my heart rate?")
+        if (isImperativeLaunch && (
+                lower.contains("heart check") ||
+                    lower.contains("pulse check") ||
+                    lower.contains("ppg") ||
+                    lower.contains("గుండె స్పందన తనిఖీ")
+                )
+        ) {
             return AppVoiceCommand.HeartCheck
         }
 
-        // 4. Scan Report / OCR Commands
-        if (lower.contains("scan report") || lower.contains("scan lab") || lower.contains("ocr scan") || lower.contains("రిపోర్ట్ స్కాన్") || lower.contains("ల్యాబ్ స్కాన్")) {
+        // 4. Explicit Scan Report / OCR Commands
+        if (isImperativeLaunch && (
+                lower.contains("scan report") ||
+                    lower.contains("scan lab") ||
+                    lower.contains("ocr scan") ||
+                    lower.contains("రిపోర్ట్ స్కాన్") ||
+                    lower.contains("ల్యాబ్ స్కాన్")
+                )
+        ) {
             return AppVoiceCommand.ScanReport
         }
 
-        // 5. Doctor Visit Pack Commands
-        if (lower.contains("doctor visit pack") || lower.contains("visit pack") || lower.contains("డాక్టర్ ప్యాక్") || lower.contains("డాక్టర్ విజిట్")) {
+        // 5. Explicit Doctor Visit Pack Commands
+        if (isImperativeLaunch && (
+                lower.contains("doctor visit pack") ||
+                    lower.contains("visit pack") ||
+                    lower.contains("డాక్టర్ ప్యాక్")
+                )
+        ) {
             return AppVoiceCommand.DoctorVisitPack
         }
 
-        // 6. Visual Check Commands (Nails, Tongue, Eyes, Skin, Lips, Hair, Hands, Feet)
-        if (lower.contains("visual check") || lower.contains("taniikhii") || lower.contains("తనిఖీ") || lower.contains("పరిశీలన") || lower.contains("check my")) {
+        // 6. Explicit Visual Check Commands
+        if (isImperativeLaunch && (lower.contains("visual check") || lower.contains("దృశ్య తనిఖీ"))) {
             val cat = when {
                 lower.contains("eye") || lower.contains("కళ్ళు") || lower.contains("కన్ను") -> VisualCategory.EYES
                 lower.contains("tongue") || lower.contains("నాలుక") -> VisualCategory.TONGUE
@@ -60,20 +93,8 @@ object AppVoiceCommandParser {
             return AppVoiceCommand.VisualCheck(cat)
         }
 
-        // 7. Query Vital Readings
-        if (lower.contains("what is my") || lower.contains("my bp") || lower.contains("my blood pressure") || lower.contains("నా బీపీ") || lower.contains("నా గ్లూకోజ్")) {
-            val metric = when {
-                lower.contains("bp") || lower.contains("blood pressure") || lower.contains("రక్తపోటు") -> "BLOOD_PRESSURE"
-                lower.contains("sugar") || lower.contains("glucose") || lower.contains("గ్లూకోజ్") -> "BLOOD_GLUCOSE"
-                lower.contains("pulse") || lower.contains("heart") || lower.contains("గుండె") -> "HEART_RATE"
-                lower.contains("spo2") || lower.contains("oxygen") || lower.contains("ఆక్సిజన్") -> "OXYGEN_SATURATION"
-                else -> "BLOOD_PRESSURE"
-            }
-            return AppVoiceCommand.QueryVital(metric)
-        }
-
-        // 8. Health Connect Telemetry Commands
-        if (lower.contains("health connect") || lower.contains("wearable") || lower.contains("హెల్త్ కనెక్ట్")) {
+        // 7. Explicit Health Connect Navigation
+        if (isImperativeLaunch && (lower.contains("health connect") || lower.contains("హెల్త్ కనెక్ట్"))) {
             return AppVoiceCommand.NavigateTab("connected_health")
         }
 

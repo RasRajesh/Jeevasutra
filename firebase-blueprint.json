@@ -239,7 +239,7 @@
     },
     "VitalReadingDoc": {
       "title": "VitalReadingDoc",
-      "description": "Cloud-synced patient vital reading (Blood Pressure or Weight).",
+      "description": "Cloud-synced patient vital reading (Blood Pressure, Blood Glucose, Weight, Heart Rate, or Oxygen Saturation SpO2).",
       "type": "object",
       "properties": {
         "userId": {
@@ -252,7 +252,7 @@
         },
         "type": {
           "type": "string",
-          "enum": ["BLOOD_PRESSURE", "WEIGHT"],
+          "enum": ["BLOOD_PRESSURE", "BLOOD_GLUCOSE", "WEIGHT", "HEART_RATE", "OXYGEN_SATURATION"],
           "description": "Vital reading measurement type."
         },
         "systolic": {
@@ -266,6 +266,18 @@
         "weightKg": {
           "type": "number",
           "description": "Body weight in kilograms."
+        },
+        "glucoseMgDl": {
+          "type": "number",
+          "description": "Blood glucose in mg/dL."
+        },
+        "heartRateBpm": {
+          "type": "number",
+          "description": "Heart rate in beats per minute (BPM)."
+        },
+        "spo2Percent": {
+          "type": "number",
+          "description": "Blood oxygen saturation SpO2 percentage."
         },
         "timestamp": {
           "type": "integer",

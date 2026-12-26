@@ -14,7 +14,7 @@ import android.util.Log
 import java.io.File
 
 private const val VOICE_TAG = "AiVoiceController"
-private const val FINALIZE_GRACE_TIMEOUT_MS = 1800L
+private const val FINALIZE_GRACE_TIMEOUT_MS = 1400L
 
 /**
  * Abstraction for voice input capture so [AiAssistantViewModel] can be unit-tested
@@ -262,8 +262,8 @@ class AiVoiceController(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1350L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1050L)
             }
             isSpeechActive = true
             callbacks.onListeningStarted(false)

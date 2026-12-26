@@ -76,6 +76,11 @@ class FirestoreHealthSyncManager(
         displayName: String?,
         phoneNumber: String? = null
     ) {
+        if (!firestoreRepo.isCloudSyncAuthorized(userId)) {
+            stop()
+            _syncStatus.value = CloudSyncStatus.ONLINE_SYNCED
+            return
+        }
         if (activeUid == userId && syncJob?.isActive == true) return
         stop()
         activeUid = userId
@@ -380,6 +385,7 @@ class FirestoreHealthSyncManager(
         displayName: String?,
         phoneNumber: String?
     ) {
+        if (!firestoreRepo.isCloudSyncAuthorized(userId)) return
         runCatching {
             firestoreRepo.ensureUserAccount(
                 userId = userId,
@@ -462,6 +468,8 @@ class FirestoreHealthSyncManager(
         diastolic = diastolic,
         weightKg = weightKg,
         glucoseMgDl = glucoseMgDl,
+        heartRateBpm = heartRateBpm,
+        spo2Percent = spo2Percent,
         timestamp = timestamp,
         notes = notes
     )

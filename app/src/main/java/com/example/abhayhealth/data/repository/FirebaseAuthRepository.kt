@@ -9,6 +9,8 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
+import com.example.abhayhealth.R
+import com.example.abhayhealth.core.common.findActivity
 import com.example.abhayhealth.core.security.SecurityAudit
 import com.example.abhayhealth.domain.model.AuthState
 import com.example.abhayhealth.domain.model.AuthUser
@@ -331,6 +333,7 @@ class FirebaseAuthRepository(
 
     override suspend fun attemptAutoSignIn(activityContext: Context) {
         if (auth.currentUser != null) return
+        val activity = activityContext.findActivity() ?: return
         val clientId = resolveWebClientId() ?: return
 
         val googleIdOption = GetGoogleIdOption.Builder()
@@ -344,7 +347,7 @@ class FirebaseAuthRepository(
             .build()
 
         try {
-            val result = credentialManager.getCredential(activityContext, request)
+            val result = credentialManager.getCredential(activity, request)
             handleGoogleCredential(result.credential)
         } catch (e: CancellationException) {
             throw e
@@ -358,10 +361,18 @@ class FirebaseAuthRepository(
     }
 
     override suspend fun signInWithGoogle(activityContext: Context) {
+        val activity = activityContext.findActivity()
+        if (activity == null) {
+            _authState.value = AuthState.Error(
+                message = "Unable to launch Google Sign-In without an Activity context."
+            )
+            return
+        }
+
         val clientId = resolveWebClientId()
         if (clientId == null) {
             _authState.value = AuthState.Error(
-                message = "Gmail sign-in configuration missing (default_web_client_id).",
+                message = "Google Sign-In configuration missing (default_web_client_id).",
                 isConfigurationError = true
             )
             return
@@ -377,10 +388,8 @@ class FirebaseAuthRepository(
             .build()
 
         try {
-            val result = credentialManager.getCredential(activityContext, request)
+            val result = credentialManager.getCredential(activity, request)
             handleGoogleCredential(result.credential)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: GetCredentialCancellationException) {
             Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             _authState.value = if (auth.currentUser != null) {
@@ -388,15 +397,17 @@ class FirebaseAuthRepository(
             } else {
                 AuthState.Unauthenticated
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: NoCredentialException) {
             Log.w(TAG, "No Google credentials found on device: ${e.message}", e)
             _authState.value = AuthState.Error(
-                "No Gmail / Google account is configured on this device. Use your +91 mobile number above or add a Google account in device Settings."
+                "No Google account is configured on this device. Add a Google account in Settings or continue offline with your local vault."
             )
         } catch (e: Exception) {
             Log.e(TAG, "Google Sign-In failed", e)
             _authState.value = AuthState.Error(
-                "Gmail sign-in encountered an issue (${e.localizedMessage ?: "Unknown error"}). You can use ⚡ Direct Login (Testing Mode) to enter immediately."
+                "Google Sign-In failed (${e.localizedMessage ?: "Unknown error"}). Please retry or continue offline."
             )
         }
     }
@@ -409,37 +420,26 @@ class FirebaseAuthRepository(
             current.toAuthUser()
         } else {
             AuthUser(
-                uid = "test_user_guest",
-                phoneNumber = "+91 98765 43210",
-                email = "tester@jeevasutra.app",
-                displayName = "Test User"
+                uid = "local_vault_user",
+                phoneNumber = null,
+                email = null,
+                displayName = "Local Health Vault"
             )
         }
         _authState.value = AuthState.Authenticated(authUser)
-
-        repoScope.launch {
-            try {
-                if (auth.currentUser == null) {
-                    val result = auth.signInAnonymously().await()
-                    val anonUser = result.user
-                    if (anonUser != null) {
-                        _authState.value = AuthState.Authenticated(anonUser.toAuthUser())
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Firebase anonymous sign-in skipped, maintaining test mode user: ${e.message}")
-            }
-        }
     }
 
     override suspend fun linkGmailAccount(activityContext: Context): Result<String> {
         val currentFirebaseUser = auth.currentUser
-            ?: return Result.failure(IllegalStateException("Please sign in first before linking a Gmail account."))
+            ?: return Result.failure(IllegalStateException("Please sign in with Google first before linking an account."))
 
         val existingEmail = currentFirebaseUser.email?.takeIf { it.isNotBlank() }
         if (existingEmail != null) {
             return Result.success(existingEmail)
         }
+
+        val activity = activityContext.findActivity()
+            ?: return Result.failure(IllegalStateException("Unable to launch Google Sign-In without an Activity context."))
 
         val clientId = resolveWebClientId()
             ?: return Result.failure(IllegalStateException("Google configuration missing (default_web_client_id)."))
@@ -450,7 +450,7 @@ class FirebaseAuthRepository(
             .build()
 
         return try {
-            val result = credentialManager.getCredential(activityContext, request)
+            val result = credentialManager.getCredential(activity, request)
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val idCred = GoogleIdTokenCredential.createFrom(credential.data)
@@ -465,11 +465,11 @@ class FirebaseAuthRepository(
             } else {
                 Result.failure(IllegalStateException("Unexpected credential returned from Google."))
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: GetCredentialCancellationException) {
             Log.w(TAG, "Gmail link cancelled by user: ${e.message}")
             Result.failure(e)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: FirebaseAuthUserCollisionException) {
             Log.w(TAG, "Gmail already linked to another Firebase account", e)
             Result.failure(
@@ -565,20 +565,9 @@ class FirebaseAuthRepository(
     }
 
     private fun resolveWebClientId(): String? {
-        val resourceId = try {
-            appContext.resources.getIdentifier(
-                "default_web_client_id",
-                "string",
-                appContext.packageName
-            )
-        } catch (e: Exception) {
-            0
-        }
-        val fromResource = if (resourceId != 0) {
-            runCatching { appContext.getString(resourceId) }.getOrNull()?.takeIf { it.isNotBlank() }
-        } else null
-
-        return fromResource ?: "562150970620-epn588mbqc6jh77vk7l7d5btp6ka4qfe.apps.googleusercontent.com"
+        return runCatching {
+            appContext.getString(R.string.default_web_client_id)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     private fun FirebaseUser.toAuthUser(): AuthUser = AuthUser(

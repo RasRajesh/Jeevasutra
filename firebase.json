@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "ai-studio-android-abhayhea-cb1dd31c-2ed2-4700-8da7-83db97724dd6",
+      "database": "ai-studio-android-jeevasut-7545cd1e-69c6-4348-9fd2-a79ac5c5d2d4",
       "rules": "firestore.rules"
     }
   ],
@@ -9,10 +9,6 @@
     "firestore": {
       "host": "127.0.0.1",
       "port": 8085
-    },
-    "auth": {
-      "host": "127.0.0.1",
-      "port": 9099
     },
     "ui": {
       "enabled": false

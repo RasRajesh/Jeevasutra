@@ -49,6 +49,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -91,8 +92,6 @@ import java.io.File
 import com.example.abhayhealth.R
 import com.example.abhayhealth.core.common.findActivity
 import com.example.abhayhealth.core.designsystem.components.AbhayHealthBrandLogo
-import com.example.abhayhealth.feature.records.export.ExportReportDialog
-import com.example.abhayhealth.feature.records.export.ShareHealthMetricsPdfDialog
 
 @Composable
 fun MeScreen(
@@ -108,19 +107,10 @@ fun MeScreen(
     val patientProfile by viewModel.patientProfile.collectAsState()
     val isDeleting by viewModel.isDeleting.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
-    val exportState by viewModel.exportState.collectAsState()
-    val showExportDialog by viewModel.showExportDialog.collectAsState()
-    val showMetricsPdfDialog by viewModel.showMetricsPdfDialog.collectAsState()
-    val metricsPdfState by viewModel.metricsPdfState.collectAsState()
-    val pdfSelectedRange by viewModel.pdfSelectedRange.collectAsState()
-    val pdfPreviewCounts by viewModel.pdfPreviewCounts.collectAsState()
-    val recordCount by viewModel.recordCount.collectAsState()
-    val medicationCount by viewModel.medicationCount.collectAsState()
-    val vitalCount by viewModel.vitalCount.collectAsState()
-    val intakeLogCount by viewModel.intakeLogCount.collectAsState()
     val appLanguage by viewModel.appLanguage.collectAsState()
     val isMedRemindersEnabled by viewModel.isMedRemindersEnabled.collectAsState()
     val isAiSummaryEnabled by viewModel.isAiSummaryEnabled.collectAsState()
+    val isAiDataConsentGranted by viewModel.isAiDataConsentGranted.collectAsState()
     val accountPhoneNumber by viewModel.accountPhoneNumber.collectAsState()
     val optionalBackupGmail by viewModel.optionalBackupGmail.collectAsState()
     val isGoogleLinked by viewModel.isGoogleLinked.collectAsState()
@@ -160,40 +150,77 @@ fun MeScreen(
     var showDisablePinDialog by remember { mutableStateOf(false) }
     var showChangePinDialog by remember { mutableStateOf(false) }
     var showSetupPinDialog by remember { mutableStateOf(false) }
+    var showMeAiConsentDialog by remember { mutableStateOf(false) }
 
     var oldPinInput by remember { mutableStateOf("") }
     var newPinInput by remember { mutableStateOf("") }
     var confirmNewPinInput by remember { mutableStateOf("") }
     var pinDialogError by remember { mutableStateOf<String?>(null) }
 
-    if (showExportDialog) {
-        ExportReportDialog(
-            state = exportState,
-            recordCount = recordCount,
-            medicationCount = medicationCount,
-            vitalCount = vitalCount,
-            onDismiss = { viewModel.dismissExportDialog() },
-            onShareClick = { viewModel.exportAndShareReport(context) },
-            onViewClick = { viewModel.exportAndViewReport(context) },
-            onPrintClick = { viewModel.exportAndPrintReport(context) }
-        )
-    }
-
-    if (showMetricsPdfDialog) {
-        ShareHealthMetricsPdfDialog(
-            state = metricsPdfState,
-            selectedRange = pdfSelectedRange,
-            counts = pdfPreviewCounts,
-            onSelectRange = { viewModel.setPdfSelectedRange(it) },
-            onDismiss = { viewModel.dismissMetricsPdfDialog() },
-            onShareClick = { viewModel.shareDoctorMetricsPdf(context) },
-            onViewClick = { viewModel.viewDoctorMetricsPdf(context) },
-            onPrintClick = { viewModel.printDoctorMetricsPdf(context) },
-            onSaveToUri = { uri, onReady ->
-                viewModel.saveDoctorMetricsPdfToUri(context, uri, onReady)
+    if (showMeAiConsentDialog) {
+        var meConsentChecked by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { showMeAiConsentDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Shield,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "AI Assist Personal Data Permission",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "AI Assist uses your patient profile, vitals (BP, HR, SpO₂, Glucose, Weight), lab reports, and medications only upon your permission.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { meConsentChecked = !meConsentChecked }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = meConsentChecked,
+                            onCheckedChange = { meConsentChecked = it },
+                            modifier = Modifier.testTag("me_ai_consent_checkbox")
+                        )
+                        Text(
+                            text = "I give permission to share my personal health information with AI Assist.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.setAiDataConsentGranted(true)
+                        showMeAiConsentDialog = false
+                    },
+                    enabled = meConsentChecked
+                ) {
+                    Text("Allow AI Assist")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMeAiConsentDialog = false }) {
+                    Text("Cancel")
+                }
             }
         )
     }
+
+    // Doctor Progress PDF (Firestore) lives on HomeScreen (hosted at MainScreen level).
 
     if (showGmailBackupDialog) {
         var gmailInput by rememberSaveable(optionalBackupGmail) {
@@ -324,6 +351,14 @@ fun MeScreen(
                     SecurityPrivacyItem(
                         title = "ABDM Data Portability & Rights",
                         description = "Full right to data portability (A4 PDF Doctor Visit Pack export) and right to complete 1-tap local and cloud data erasure anytime."
+                    )
+                    SecurityPrivacyItem(
+                        title = "AI Voice & Health Assistant Privacy",
+                        description = "Voice transcription runs on-device where supported. Only minimal, de-identified health summaries are sent over TLS with App Check; no audio is stored for ad profiling or resale."
+                    )
+                    SecurityPrivacyItem(
+                        title = "Optical PPG & Wellness Disclaimer",
+                        description = "Camera PPG heart rate, blood pressure, and SpO₂ readings are wellness estimates processed locally on-device. Always confirm clinical decisions with a licensed physician and cleared medical devices."
                     )
                     SecurityPrivacyItem(
                         title = "Full Data Ownership & Erasure",
@@ -1197,10 +1232,10 @@ fun MeScreen(
             }
         }
 
-        // 2. Health Passport Export & Device Security
+        // 2. Privacy & Device Security (Doctor Progress PDF lives on HomeScreen to avoid duplicates)
         item {
             Text(
-                text = "Clinical Documents & Security",
+                text = "Privacy & Device Security",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
@@ -1211,21 +1246,6 @@ fun MeScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column {
-                    ProfileMenuItem(
-                        icon = Icons.Default.PictureAsPdf,
-                        title = stringResource(id = R.string.me_item_metrics_pdf_title),
-                        subtitle = "$vitalCount vitals • $intakeLogCount doses logged",
-                        onClick = { viewModel.openMetricsPdfDialog() },
-                        modifier = Modifier.testTag("me_share_metrics_pdf_item")
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    ProfileMenuItem(
-                        icon = Icons.Default.IosShare,
-                        title = stringResource(id = R.string.me_item_export_title),
-                        subtitle = "$recordCount reports • $medicationCount meds • $vitalCount vitals",
-                        onClick = { viewModel.openExportDialog() }
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     ProfileMenuItem(
                         icon = Icons.Default.Shield,
                         title = stringResource(id = R.string.me_item_privacy_title),
@@ -1308,6 +1328,38 @@ fun MeScreen(
                         Switch(
                             checked = isAiSummaryEnabled,
                             onCheckedChange = { viewModel.setAiSummaryEnabled(it) }
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("AI Assist Data Permission", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = if (isAiDataConsentGranted) {
+                                    "Allowed • AI Assist can access health data when you chat"
+                                } else {
+                                    "Blocked • Checkbox permission required before AI chat"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isAiDataConsentGranted,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    showMeAiConsentDialog = true
+                                } else {
+                                    viewModel.setAiDataConsentGranted(false)
+                                }
+                            },
+                            modifier = Modifier.testTag("me_ai_data_consent_switch")
                         )
                     }
                 }

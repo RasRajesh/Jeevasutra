@@ -51,7 +51,9 @@ class HomeViewModel(
     private val vitalReadingRepository: VitalReadingRepository? = null,
     private val dispatcherProvider: DispatcherProvider = DefaultDispatcherProvider(),
     private val firestoreHealthRepository: FirestoreHealthRepository? = null,
-    private val familyMemberRepository: FamilyMemberRepository? = null
+    private val familyMemberRepository: FamilyMemberRepository? = null,
+    private val healthConnectManager: com.example.abhayhealth.feature.healthconnect.HealthConnectManager? = null,
+    private val healthTelemetryRepository: com.example.abhayhealth.feature.telemetry.data.HealthTelemetryRepository? = null
 ) : ViewModel() {
 
     private val _patientProfile = MutableStateFlow<PatientProfile?>(null)
@@ -152,6 +154,21 @@ class HomeViewModel(
         observeVitalReadings()
         observeExtractedData()
         observeMedications()
+        triggerHealthConnectSync()
+    }
+
+    fun triggerHealthConnectSync() {
+        viewModelScope.launch(dispatcherProvider.io) {
+            val uid = getEffectiveAccountUid() ?: return@launch
+            if (healthConnectManager != null && healthTelemetryRepository != null && healthConnectManager.hasAllPermissions()) {
+                val syncManager = com.example.abhayhealth.feature.healthconnect.HealthConnectSyncManager(
+                    healthConnectManager = healthConnectManager,
+                    telemetryRepository = healthTelemetryRepository,
+                    vitalReadingRepository = vitalReadingRepository
+                )
+                syncManager.syncLast30Days(uid)
+            }
+        }
     }
 
     private fun observeMedications() {

@@ -237,6 +237,25 @@ fun AbhayHealthApp(
                                 firestoreHealthRepository = firestoreHealthRepository
                             )
                         }
+                        val healthConnectManager = remember(appContext) {
+                            com.example.abhayhealth.feature.healthconnect.HealthConnectManager(appContext)
+                        }
+                        val healthTelemetryRepository = remember(medicalRecordDatabase) {
+                            com.example.abhayhealth.feature.telemetry.data.HealthTelemetryRepositoryImpl(medicalRecordDatabase.healthTelemetryDao())
+                        }
+                        val connectedHealthViewModel = remember(
+                            healthConnectManager,
+                            healthTelemetryRepository,
+                            authRepository,
+                            vitalReadingRepository
+                        ) {
+                            com.example.abhayhealth.feature.telemetry.presentation.ConnectedHealthViewModel(
+                                healthConnectManager = healthConnectManager,
+                                telemetryRepository = healthTelemetryRepository,
+                                authRepository = authRepository,
+                                vitalReadingRepository = vitalReadingRepository
+                            )
+                        }
                         val homeViewModel = remember(
                             userPreferencesRepository,
                             authRepository,
@@ -245,7 +264,9 @@ fun AbhayHealthApp(
                             patientProfileRepository,
                             vitalReadingRepository,
                             firestoreHealthRepository,
-                            familyMemberRepository
+                            familyMemberRepository,
+                            healthConnectManager,
+                            healthTelemetryRepository
                         ) {
                             HomeViewModel(
                                 userPreferencesRepository = userPreferencesRepository,
@@ -255,7 +276,9 @@ fun AbhayHealthApp(
                                 patientProfileRepository = patientProfileRepository,
                                 vitalReadingRepository = vitalReadingRepository,
                                 firestoreHealthRepository = firestoreHealthRepository,
-                                familyMemberRepository = familyMemberRepository
+                                familyMemberRepository = familyMemberRepository,
+                                healthConnectManager = healthConnectManager,
+                                healthTelemetryRepository = healthTelemetryRepository
                             )
                         }
                         val recordsViewModel = remember(
@@ -340,7 +363,8 @@ fun AbhayHealthApp(
                             medicalRecordRepository,
                             medicalRecordDatabase,
                             patientProfileRepository,
-                            vitalReadingRepository
+                            vitalReadingRepository,
+                            familyMemberRepository
                         ) {
                             AiAssistantViewModel(
                                 context = appContext,
@@ -349,7 +373,8 @@ fun AbhayHealthApp(
                                 medicalRecordRepository = medicalRecordRepository,
                                 medicationDao = medicalRecordDatabase.medicationDao(),
                                 patientProfileRepository = patientProfileRepository,
-                                vitalReadingRepository = vitalReadingRepository
+                                vitalReadingRepository = vitalReadingRepository,
+                                familyMemberRepository = familyMemberRepository
                             )
                         }
                         val doctorVisitPackViewModel = remember(
@@ -380,23 +405,6 @@ fun AbhayHealthApp(
                         ) {
                             VisualHealthViewModel(
                                 visualHealthRepository = visualHealthRepository,
-                                authRepository = authRepository
-                            )
-                        }
-                        val healthConnectManager = remember(appContext) {
-                            com.example.abhayhealth.feature.healthconnect.HealthConnectManager(appContext)
-                        }
-                        val healthTelemetryRepository = remember(medicalRecordDatabase) {
-                            com.example.abhayhealth.feature.telemetry.data.HealthTelemetryRepositoryImpl(medicalRecordDatabase.healthTelemetryDao())
-                        }
-                        val connectedHealthViewModel = remember(
-                            healthConnectManager,
-                            healthTelemetryRepository,
-                            authRepository
-                        ) {
-                            com.example.abhayhealth.feature.telemetry.presentation.ConnectedHealthViewModel(
-                                healthConnectManager = healthConnectManager,
-                                telemetryRepository = healthTelemetryRepository,
                                 authRepository = authRepository
                             )
                         }

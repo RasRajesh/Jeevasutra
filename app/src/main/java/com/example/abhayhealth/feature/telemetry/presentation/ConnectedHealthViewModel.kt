@@ -30,6 +30,7 @@ class ConnectedHealthViewModel(
     private val healthConnectManager: HealthConnectManager?,
     private val telemetryRepository: HealthTelemetryRepository?,
     private val authRepository: AuthRepository?,
+    private val vitalReadingRepository: com.example.abhayhealth.feature.vitals.VitalReadingRepository? = null,
     private val dispatcherProvider: DispatcherProvider = DefaultDispatcherProvider()
 ) : ViewModel() {
 
@@ -38,7 +39,11 @@ class ConnectedHealthViewModel(
 
     private val syncManager by lazy {
         if (healthConnectManager != null && telemetryRepository != null) {
-            HealthConnectSyncManager(healthConnectManager, telemetryRepository)
+            HealthConnectSyncManager(
+                healthConnectManager = healthConnectManager,
+                telemetryRepository = telemetryRepository,
+                vitalReadingRepository = vitalReadingRepository
+            )
         } else null
     }
 
